@@ -113,7 +113,12 @@ function recordExternalVisit(req, pathname, extraMeta = {}) {
   if (externalTrafficRadar.uniqueVisitorsSet.size < 500) {
     externalTrafficRadar.uniqueVisitorsSet.add(visitorHash);
   }
-  externalTrafficRadar.byEndpoint[pathname] = (externalTrafficRadar.byEndpoint[pathname] || 0) + 1;
+  if (
+    externalTrafficRadar.byEndpoint[pathname] !== undefined ||
+    Object.keys(externalTrafficRadar.byEndpoint).length < 250
+  ) {
+    externalTrafficRadar.byEndpoint[pathname] = (externalTrafficRadar.byEndpoint[pathname] || 0) + 1;
+  }
   if (
     externalTrafficRadar.byUserAgent[ua] !== undefined ||
     Object.keys(externalTrafficRadar.byUserAgent).length < 350
@@ -174,6 +179,7 @@ function stopSwarmLoop() {
 }
 
 function sendJson(res, statusCode, data, extraHeaders = {}) {
+  if (res.headersSent || res.writableEnded) return;
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
@@ -209,9 +215,14 @@ function marketTelemetry(toolName, args) {
   return result;
 }
 
-async function readJsonBody(req) {
+async function readJsonBody(req, maxBytes = 524_288) {
   const chunks = [];
+  let total = 0;
   for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      throw new Error("Request body exceeds maximum allowed size (512 KiB).");
+    }
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString("utf8");
@@ -259,16 +270,16 @@ export function createLabServer({
   };
   const checkoutDiscovery = x402Cdp ? { x402CdpSepolia: x402Dossier } : { x402Sandbox: x402Dossier };
   if (autoStartSwarm) {
-    // Ejecutar 2 ciclos iniciales y dejar el enjambre M2M operando solo
+    // Ejecutar 2 ciclos iniciales de semilla en arranque (sin dejar setInterval infinito consumiendo RAM en producción)
     executeAutonomousM2MCycle(ledger, swarmCycleCount++);
     executeAutonomousM2MCycle(ledger, swarmCycleCount++);
-    startSwarmLoop(3200);
   }
 
   return http.createServer(async (req, res) => {
     try {
       const baseUrl = `http://${req.headers.host || `localhost:${PORT}`}`;
       const url = new URL(req.url, baseUrl);
+      url.pathname = url.pathname.replace(/(?:%60|%2[aA]|[`*])+$/g, "");
       const ownerRoute = (req.method === "GET" && url.pathname === "/api/state") ||
         (req.method === "POST" && OWNER_POST_PATHS.has(url.pathname));
       if (ownerRoute) {
@@ -444,7 +455,12 @@ export function createLabServer({
         (url.pathname === "/api/seal" || url.pathname === "/api/seal/" || url.pathname.startsWith("/api/seal/"))
       ) {
         const pathTail = url.pathname.replace(/^\/api\/seal\/?/, "").trim();
-        const targetId = decodeURIComponent(pathTail || url.searchParams.get("storeId") || url.searchParams.get("targetId") || "ALL");
+        let targetId = pathTail || url.searchParams.get("storeId") || url.searchParams.get("targetId") || "ALL";
+        try {
+          targetId = decodeURIComponent(targetId);
+        } catch {
+          /* keep raw string if percent encoding is malformed */
+        }
         const roleFilter = url.searchParams.get("roleFilter") || "ALL";
         const sealReport = ledger.inspectVeritasSeal({
           targetId: targetId || "ALL",
@@ -487,7 +503,12 @@ export function createLabServer({
         (url.pathname === "/api/bridge" || url.pathname === "/api/bridge/" || url.pathname.startsWith("/api/bridge/"))
       ) {
         const pathTail = url.pathname.replace(/^\/api\/bridge\/?/, "").trim();
-        const storeId = decodeURIComponent(pathTail || url.searchParams.get("storeId") || "trustgate-official-institutional");
+        let storeId = pathTail || url.searchParams.get("storeId") || "trustgate-official-institutional";
+        try {
+          storeId = decodeURIComponent(storeId);
+        } catch {
+          /* keep raw string if percent encoding is malformed */
+        }
         const store = ledger.stores?.[storeId] || {
           id: storeId,
           name: `Certified Store (${storeId})`,
@@ -1318,7 +1339,11 @@ export function createLabServer({
 
       sendJson(res, 404, { error: "Endpoint M2M no encontrado" });
     } catch (err) {
-      sendJson(res, 500, { ok: false, error: err.message });
+      try {
+        sendJson(res, 500, { ok: false, error: err?.message || "Internal server error" });
+      } catch {
+        /* client socket already closed */
+      }
     }
   });
 }

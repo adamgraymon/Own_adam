@@ -533,6 +533,9 @@ export class AgenticEscrowLedger {
       expiresAt: new Date(Date.now() + 60_000).toISOString(),
     };
 
+    if (this.pendingX402Challenges.size > 500) {
+      this.pendingX402Challenges.clear();
+    }
     this.pendingX402Challenges.set(nonce, challenge);
     this.wallets.protocol_treasury.stats.x402Handshakes += 1;
 
