@@ -20,13 +20,16 @@ This page explains, in plain language, what this server can and cannot do, which
 
 ---
 
-## 1.B. Zero-Execution RAM Sandbox & Isolation Architecture (How Untrusted Code & MCPs Are Contained)
+## 1.B. Isolated Ephemeral Execution Sandbox & 5-Layer Containment Architecture ([`src/isolatedExecutionSandbox.js`](./src/isolatedExecutionSandbox.js) · [`test/sandbox.test.js`](./test/sandbox.test.js))
 
-Unlike local CLI scanners (which spawn untrusted MCP processes on the user's machine and risk local shell execution), TrustGate / VERITAS-8183 enforces a **5-layer Zero-Execution Ephemeral RAM Sandbox**:
+ Unlike local CLI scanners (which spawn untrusted MCP processes directly on the user's host machine with full user privileges), TrustGate / VERITAS-8183 enforces a **5-layer Isolated Ephemeral RAM & Worker Sandbox** (verify live at [`GET https://own-adam.onrender.com/api/sandbox/proof`](https://own-adam.onrender.com/api/sandbox/proof)):
 
-1. **Zero Arbitrary Code Execution (`No eval / No child_process / No shell`):**
-   - Untrusted inputs (`SKILL.md`, bundled scripts, Solidity contracts, CSV/JSON datasets, RAG vectors, and remote MCP `tools/list` responses) are **never executed or spawned**.
-   - Skills and scripts are analyzed via deterministic AST/regex/line-by-line static inspection ([src/skillReview.js](./src/skillReview.js), [src/multiVerticalAuditors.js](./src/multiVerticalAuditors.js)).
+1. **Dedicated Isolated Worker Thread & Compartmentalized `node:vm` Execution Jail ([src/isolatedExecutionSandbox.js](./src/isolatedExecutionSandbox.js)):**
+   - Untrusted scripts and code snippets are NEVER executed in the main server process. When dynamic detonation is run (`detonateCodeInIsolatedSandbox`), TrustGate spawns an ephemeral **`node:worker_threads` Worker** with:
+     - **Zero Host Environment (`env: {}`):** Real host environment variables and operator secrets are never passed into the Worker.
+     - **Hardware V8 Heap Limits (`resourceLimits`):** `maxOldGenerationSizeMb: 32`, `maxYoungGenerationSizeMb: 8`, `stackSizeMb: 2` — memory bombs trigger an immediate `ERR_WORKER_OUT_OF_MEMORY` inside the isolated Worker without affecting the host.
+     - **Hard CPU Watchdog (`cpuTimeoutMs: 450` + `worker.terminate()`):** Infinite loops (`while(true){}`) and ReDoS payloads are terminated in milliseconds.
+     - **Runtime Honeypot Syscall Traps (`process.env`, `fs`, `child_process`, `fetch`, `http`, `net`):** Even if a trojan is 100% obfuscated with `String.fromCharCode` or Base64 (`atob`) to evade static regex scanners, the moment it attempts to read `process.env.PRIVATE_KEY`, open `~/.ssh/id_rsa`, spawn a shell, or exfiltrate over `fetch`, the Honeypot Trap intercepts and blocks the syscall at runtime, logs the forensic trace, and destroys the Worker ([test/sandbox.test.js](./test/sandbox.test.js)).
    - Solidity smart contracts are compiled in an isolated in-memory WebAssembly compiler (`solc 0.8.38`) with zero filesystem imports or OS access.
 2. **Ephemeral Per-Request RAM Processing (Zero Disk Retention of Audit Inputs):**
    - All files and payloads sent to `review_agent_skill_free`, `audit_*`, and `manage_buyer_finops_spend_passport` are processed **100% in ephemeral per-request memory** and garbage-collected immediately after the HTTP response is returned ([PRIVACY.md](./PRIVACY.md)). No user audit payload is written to disk or shared across tenants.

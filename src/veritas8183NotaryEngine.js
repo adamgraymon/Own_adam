@@ -824,7 +824,12 @@ export function inspectVeritas8183QuickPanorama({
         "TrustGate / VERITAS-8183 is a 100% open-source, non-custodial remote security auditor and ERC-8183 smart contract escrow on Base Mainnet (Chain ID 8453). All detection rules and heuristics are published in plain text and reproducible via 'node --test'.",
       zeroExecutionFiveLayerRamSandbox: {
         policyUrl: "https://own-adam.onrender.com/SECURITY.md",
-        noArbitraryCodeExecution: "0 eval, 0 child_process, 0 shell execution on untrusted inputs; Solidity compiled in isolated WebAssembly (solc 0.8.38).",
+        sandboxSourceCodeFile: "https://github.com/adamgraymon/Own_adam/blob/main/src/isolatedExecutionSandbox.js",
+        sandboxUnitTestsFile: "https://github.com/adamgraymon/Own_adam/blob/main/test/sandbox.test.js",
+        liveInteractiveSandboxProofUrl: "https://own-adam.onrender.com/api/sandbox/proof",
+        ephemeralWorkerAndVmJail:
+          "Spawns an isolated node:worker_threads Worker with env: {} (zero host secrets), V8 hardware heap cap (32 MB maxOldGenerationSizeMb), compartmentalized node:vm context with 450 ms CPU watchdog + worker.terminate(), and Runtime Honeypot Syscall Traps (process.env, fs, child_process, fetch, http, net) that catch even 100% obfuscated trojans (String.fromCharCode / Base64) at runtime.",
+        noArbitraryCodeExecutionOnHost: "0 host eval, 0 host child_process, 0 host shell execution; Solidity compiled in isolated WebAssembly (solc 0.8.38).",
         ephemeralRamOnly: "100% per-request ephemeral memory processing; zero disk retention of user audit inputs (PRIVACY.md).",
         ssrfAndDualProbeAntiCloakingFirewall: "HTTPS-only, pre-connect DNS + IPv4/IPv6 private-IP block (isPrivateIp), 0 redirects, 512 KiB cap, 7s timeout, dual-probe anti-cloaking comparison.",
         activeBehavioralSandboxProbeAndAutoFix: "Executes controlled zero-arg read-only tools/call inside the SSRF-isolated RAM sandbox (runControlledSandboxExecutionProbe) to inspect live runtime outputs for indirect prompt injection or secret leaks, and generates ready-to-copy Auto-Remediation JSON patches.",

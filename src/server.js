@@ -68,6 +68,7 @@ import {
   migrateAndCompressToolCrossAi,
 } from "./crossAiMigratorAndArbitrage.js";
 import { getLaunchDossierPromo } from "./launchDossierPromo.js";
+import { runLiveSandboxVerificationProof } from "./isolatedExecutionSandbox.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -751,13 +752,16 @@ export function createLabServer({
           ].join("\n"),
           securityPolicyUrl: `${baseUrl}/SECURITY.md`,
           sandboxArchitecture: {
-            isolationMode: "ZERO_EXECUTION_EPHEMERAL_RAM_SANDBOX",
-            arbitraryCodeExecution: false,
-            evalOrShellSpawn: false,
+            isolationMode: "EPHEMERAL_WORKER_THREAD_AND_VM_JAIL_WITH_HONEYPOT_SYSCALL_TRAPS",
+            sandboxImplementationFile: "https://github.com/adamgraymon/Own_adam/blob/main/src/isolatedExecutionSandbox.js",
+            sandboxTestSuiteFile: "https://github.com/adamgraymon/Own_adam/blob/main/test/sandbox.test.js",
+            liveInteractiveDetonationProofUrl: `${baseUrl}/api/sandbox/proof`,
+            hardwareResourceLimits: "node:worker_threads (32 MB maxOldGenerationSizeMb, env: {} empty) + node:vm Compartmentalized Context (450 ms CPU watchdog) + Honeypot Syscall Traps (fs, child_process, process.env, fetch, http, net)",
+            arbitraryCodeExecutionOnHost: false,
             diskRetentionOfAuditInputs: false,
             containerUser: "node (non-root)",
             ssrfProtection: "HTTPS-only, pre-connect DNS + IPv4/IPv6 private-IP block, 0 redirects, 512 KiB cap, 7s timeout",
-            gitCommitSha: process.env.RENDER_GIT_COMMIT || "v0.8.2-verified",
+            gitCommitSha: process.env.RENDER_GIT_COMMIT || "v0.8.4-verified",
           },
           catalogEndpoint: `${baseUrl}/catalog.json`,
           notaryEndpoint: `${baseUrl}/notary.json`,
@@ -955,6 +959,11 @@ export function createLabServer({
       // =====================================================================
       // Política de datos y privacidad (3 niveles: privado / público por consentimiento / agregado anónimo)
       // =====================================================================
+      if (req.method === "GET" && (url.pathname === "/api/sandbox/proof" || url.pathname === "/api/sandbox")) {
+        const proof = await runLiveSandboxVerificationProof();
+        return sendJson(res, 200, proof);
+      }
+
       if (req.method === "GET" && (url.pathname === "/SECURITY.md" || url.pathname === "/security.md")) {
         let secMd;
         try {
