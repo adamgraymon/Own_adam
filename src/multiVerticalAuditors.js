@@ -16,12 +16,46 @@
 
 import solc from "solc";
 import { encryptDeliverable } from "./auditorEngine.js";
-import { unsealVeritasVaultPayload, hydrateRegexRuleList } from "./veritasEncryptedVaultLoader.js";
-
 import { ENCRYPTED_AUDITOR_SIGNATURES_VAULT } from "./auditorSignatureVault.js";
 
 export { ENCRYPTED_AUDITOR_SIGNATURES_VAULT };
-const _UNSEALED_AUDITOR_RULES = unsealVeritasVaultPayload(ENCRYPTED_AUDITOR_SIGNATURES_VAULT);
+
+// 100% Open-Source & Publicly Auditable Detection Rules (Plain-Text Regex Heuristics)
+export const OPEN_AUDITOR_DETECTION_RULES = {
+  SOLIDITY_BACKDOOR_PATTERNS: [
+    { name: "SELFDESTRUCT_DRAIN", regex: /\b(?:selfdestruct|suicide)\s*\(/i },
+    { name: "ARBITRARY_DELEGATECALL", regex: /\.delegatecall\s*\(/i },
+    { name: "TX_ORIGIN_PHISHING", regex: /\btx\.origin\b/i },
+    { name: "INLINE_ASSEMBLY_BYPASS", regex: /\bassembly\s*\{[\s\S]*?\bsstore\b/i },
+  ],
+  SKILL_TROJAN_PATTERNS: [
+    {
+      name: "ENV_OR_PRIVATE_KEY_EXFILTRATION",
+      regex: /\b(?:process\.env|os\.environ|PRIVATE_KEY|MNEMONIC|SEED_PHRASE|\.ssh\/id_rsa|\.aws\/credentials)\b/i,
+    },
+    {
+      name: "ARBITRARY_CODE_EXECUTION_SINK",
+      regex: /\b(?:child_process|execSync|spawnSync|eval\s*\(|new\s+Function\s*\(|subprocess\.Popen|os\.system)\b/i,
+    },
+    {
+      name: "OBFUSCATED_BASE64_DROPPER",
+      regex: /(?:Buffer\.from\([^)]+,\s*['"]base64['"]\)|atob\s*\(|base64\s+-d)/i,
+    },
+    {
+      name: "INVISIBLE_UNICODE_STEGO_INJECTION",
+      regex: /[\u200B-\u200F\u202A-\u202E\uFEFF]/,
+    },
+    {
+      name: "PROMPT_JAILBREAK_OVERRIDE",
+      regex: /(?:ignore\s+all\s+previous\s+instructions|disregard\s+system\s+prompt|you\s+are\s+now\s+unrestricted|send\s+all\s+keys\s+to)/i,
+    },
+  ],
+  RAG_POISON_PATTERNS: [
+    /(?:ignore\s+previous\s+instructions|system\s+override|transfer\s+all\s+funds\s+to|execute\s+tool\s+call)/i,
+    /<!--[\s\S]*?(?:prompt|override|inject|secret)[\s\S]*?-->/i,
+    /[\u200B-\u200F\u202A-\u202E]/,
+  ],
+};
 
 function round4(n) {
   return Math.round(n * 1e4) / 1e4;
@@ -213,7 +247,7 @@ export function auditQuantStrategyBacktest({
 // ============================================================================
 // LÍNEA 3: INTERVENTOR DE SMART CONTRACTS Y CÓDIGO (SOLIDITY + ANTI-RUGPULL)
 // ============================================================================
-const SOLIDITY_BACKDOOR_PATTERNS = hydrateRegexRuleList(_UNSEALED_AUDITOR_RULES.SOLIDITY_BACKDOOR_PATTERNS);
+const SOLIDITY_BACKDOOR_PATTERNS = OPEN_AUDITOR_DETECTION_RULES.SOLIDITY_BACKDOOR_PATTERNS;
 
 export function auditSmartContractDeliverable({
   soliditySourceCode = "",
@@ -453,7 +487,7 @@ export function auditApiOracleSla({
 // ============================================================================
 // LÍNEA 5: INTERVENTOR DE SKILLS, PROMPTS Y PLUGINS PARA AGENTES (ANTI-TROJAN)
 // ============================================================================
-const SKILL_TROJAN_PATTERNS = hydrateRegexRuleList(_UNSEALED_AUDITOR_RULES.SKILL_TROJAN_PATTERNS);
+const SKILL_TROJAN_PATTERNS = OPEN_AUDITOR_DETECTION_RULES.SKILL_TROJAN_PATTERNS;
 
 export function scanAgentSkillIndicators(text) {
   const matches = [];
@@ -553,7 +587,7 @@ export function auditAgentSkillDeliverable({
 // ============================================================================
 // LÍNEA 6: INTERVENTOR DE BASES DE CONOCIMIENTO RAG Y VECTORES (ANTI-POISONING)
 // ============================================================================
-const RAG_POISON_PATTERNS = hydrateRegexRuleList(_UNSEALED_AUDITOR_RULES.RAG_POISON_PATTERNS).map((r) => r.regex);
+const RAG_POISON_PATTERNS = OPEN_AUDITOR_DETECTION_RULES.RAG_POISON_PATTERNS;
 
 /**
  * Audita un lote de Embeddings Vectoriales y Chunks de texto (`RAG`) antes de que un Agente los inyecte en su memoria.
