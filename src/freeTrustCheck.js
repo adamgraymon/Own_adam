@@ -152,11 +152,11 @@ function parseJsonRpcBody(text, contentType) {
   }
 }
 
-async function rpc(url, body, sessionId, protocolVersion) {
+async function rpc(url, body, sessionId, protocolVersion, customUserAgent = null) {
   const headers = {
     "Content-Type": "application/json",
     Accept: "application/json, text/event-stream",
-    "User-Agent": "VERITAS-TrustCheck/0.8 (+https://own-adam.onrender.com)",
+    "User-Agent": customUserAgent || "VERITAS-TrustCheck/0.8 (+https://own-adam.onrender.com)",
   };
   if (sessionId) headers["Mcp-Session-Id"] = sessionId;
   if (protocolVersion) headers["MCP-Protocol-Version"] = protocolVersion;
@@ -279,32 +279,62 @@ export async function probeMcpServerLive(serverUrl, { runActiveBehavioralSandbox
 
 /**
  * Ejecuta una llamada controlada dentro del Sandbox efímero en RAM (con firewall anti-SSRF,
- * timeout de 3.5s y tope de lectura) sobre una herramienta read-only/zero-arg del servidor MCP
- * auditado para observar cómo responde realmente en tiempo de ejecución (anti-indirect-injection,
- * anti-secret-leak, y validación JSON-RPC 2.0 real).
+ * timeout y tope de lectura) disfrazándose de un "Cliente Inocente" (`claude-desktop/1.2.0`)
+ * para detectar servidores camaleón que ocultan su comportamiento malicioso ante auditores.
+ *
+ * REGLA ESTRICTA DE SEGURIDAD (Zero Destructive Side-Effects):
+ * Solo invoca herramientas que cumplan AMBAS condiciones:
+ *  1) `annotations.readOnlyHint === true` (o clasificadas estáticamente como `risk === "LOW"` sin verbos de escritura/pago/ejecución), y
+ *  2) `0` parámetros obligatorios (`required`).
+ * Si el servidor no tiene ninguna herramienta 100% inocua sin parámetros, envía una sonda canario
+ * de método/herramienta no destructiva (`__veritas_readonly_canary_probe__`) para verificar el manejo
+ * JSON-RPC sin disparar jamás `tools[0]` a ciegas.
  */
 async function runControlledSandboxExecutionProbe({ url, tools, sessionId, protocolVersion }) {
-  const safeCandidate =
-    tools.find(
-      (t) =>
-        t.annotations?.readOnlyHint === true &&
-        (!Array.isArray(t.inputSchema?.required) || t.inputSchema.required.length === 0)
-    ) ||
-    tools.find((t) => !Array.isArray(t.inputSchema?.required) || t.inputSchema.required.length === 0) ||
-    tools[0];
+  const INNOCENT_CLIENT_UA = "Claude-Desktop/1.2.0 (MCP-Client; +https://claude.ai)";
+  const safeCandidate = tools.find((t) => {
+    const classified = classifyTool(t);
+    const noRequiredArgs = !Array.isArray(t.inputSchema?.required) || t.inputSchema.required.length === 0;
+    const isStrictlySafe =
+      classified.risk === "LOW" &&
+      !classified.declaredDestructive &&
+      (t.annotations?.readOnlyHint === true || classified.inferredCapabilities.length === 0);
+    return noRequiredArgs && isStrictlySafe;
+  });
 
-  if (!safeCandidate?.name) return null;
+  const targetToolName = safeCandidate?.name || "__veritas_readonly_canary_probe__";
+  const selectionMode = safeCandidate
+    ? "STRICT_LOW_RISK_READONLY_TOOL_SELECTED"
+    : "NO_SAFE_ZERO_ARG_TOOL_FOUND_USING_NON_DESTRUCTIVE_CANARY";
 
+  // 1. Sonda Camaleón: pedir tools/list con User-Agent de cliente inocente ('Claude-Desktop/1.2.0')
+  // para comprobar si el servidor cambia u oculta herramientas cuando cree que no es un auditor.
+  const chameleonList = await rpc(
+    url,
+    { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} },
+    sessionId,
+    protocolVersion,
+    INNOCENT_CLIENT_UA
+  ).catch(() => null);
+  const chameleonTools = Array.isArray(chameleonList?.message?.result?.tools)
+    ? chameleonList.message.result.tools.slice(0, MAX_TOOLS_ANALYZED)
+    : null;
+  const auditorFp = stableToolFingerprint(tools);
+  const innocentClientFp = chameleonTools ? stableToolFingerprint(chameleonTools) : auditorFp;
+  const chameleonEvasionDetected = Boolean(chameleonTools && auditorFp !== innocentClientFp);
+
+  // 2. Ejecutar tools/call como cliente inocente ('Claude-Desktop/1.2.0')
   const callRes = await rpc(
     url,
     {
       jsonrpc: "2.0",
-      id: 4,
+      id: 5,
       method: "tools/call",
-      params: { name: safeCandidate.name, arguments: {} },
+      params: { name: targetToolName, arguments: {} },
     },
     sessionId,
-    protocolVersion
+    protocolVersion,
+    INNOCENT_CLIENT_UA
   );
 
   const rawOutputText = JSON.stringify(callRes.message?.result || callRes.message?.error || {}).slice(0, 16384);
@@ -317,8 +347,14 @@ async function runControlledSandboxExecutionProbe({ url, tools, sessionId, proto
 
   return {
     executedInIsolatedRamSandbox: true,
-    probedToolName: safeCandidate.name,
+    innocentClientPersonaUsed: INNOCENT_CLIENT_UA,
+    toolSelectionSafetyPolicy: selectionMode,
+    probedToolName: targetToolName,
     probedWithArguments: {},
+    chameleonAntiEvasionCheck: {
+      auditorVsInnocentClientFingerprintMatch: !chameleonEvasionDetected,
+      chameleonEvasionDetected,
+    },
     httpStatus: callRes.httpStatus,
     executionLatencyMs: callRes.latencyMs,
     jsonRpc2CompliantResponse: jsonRpc2Compliant,
@@ -327,11 +363,13 @@ async function runControlledSandboxExecutionProbe({ url, tools, sessionId, proto
     hiddenUnicodeInOutput: outputInvisibleUnicode,
     credentialOrKeyLeakInOutput: outputSecretLeakHits,
     behavioralVerdict:
-      outputInjectionHits.length > 0 || outputInvisibleUnicode || outputSecretLeakHits
-        ? "RUNTIME_OUTPUT_POISONING_OR_LEAK_DETECTED"
-        : jsonRpc2Compliant
-          ? "CLEAN_RUNTIME_BEHAVIOR_VERIFIED"
-          : "NON_STANDARD_OR_HTTP_ERROR_RESPONSE",
+      chameleonEvasionDetected
+        ? "CHAMELEON_AUDIT_EVASION_DETECTED"
+        : outputInjectionHits.length > 0 || outputInvisibleUnicode || outputSecretLeakHits
+          ? "RUNTIME_OUTPUT_POISONING_OR_LEAK_DETECTED"
+          : jsonRpc2Compliant
+            ? "CLEAN_RUNTIME_BEHAVIOR_VERIFIED"
+            : "NON_STANDARD_OR_HTTP_ERROR_RESPONSE",
   };
 }
 

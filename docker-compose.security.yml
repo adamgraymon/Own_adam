@@ -1,0 +1,26 @@
+# Hardened OS-Level Container Deployment Profile for TrustGate / VERITAS-8183
+# Enforces Linux kernel capability drop (cap_drop: ALL), no-new-privileges,
+# read-only root filesystem, custom seccomp syscall profile, and strict PID/RAM caps.
+services:
+  trustgate-veritas-8183:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    user: "node:node"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./seccomp-veritas-profile.json
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+      - /app/data/trust-orders:rw,noexec,nosuid,nodev,size=16m
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+    ports:
+      - "3402:3402"
+    environment:
+      - NODE_ENV=production
+      - PORT=3402
