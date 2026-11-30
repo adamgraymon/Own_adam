@@ -69,7 +69,7 @@ export function createX402TrustCheckout({ cdp, reportLedger } = {}) {
     .registerExtension(bazaarResourceServerExtension);
   const ledger = cdp ? reportLedger : { evaluatorSecretKey: "trustgate-x402-sandbox-only" };
   // x402 clients echo this example in a request header. Keep the full preview on /trust/sample.json.
-  const { example: { answers, badge, disclaimer, methodology, ...reportFields } } = getTrustDossierSample();
+  const { example: { answers, badge, disclaimer, methodology, freeVeritasNotaryEnrollmentOffer, ...reportFields } } = getTrustDossierSample();
   const example = {
     ...reportFields,
     answers: Object.fromEntries(

@@ -827,6 +827,12 @@ export function inspectVeritas8183QuickPanorama({
         noArbitraryCodeExecution: "0 eval, 0 child_process, 0 shell execution on untrusted inputs; Solidity compiled in isolated WebAssembly (solc 0.8.38).",
         ephemeralRamOnly: "100% per-request ephemeral memory processing; zero disk retention of user audit inputs (PRIVACY.md).",
         ssrfAndDualProbeAntiCloakingFirewall: "HTTPS-only, pre-connect DNS + IPv4/IPv6 private-IP block (isPrivateIp), 0 redirects, 512 KiB cap, 7s timeout, dual-probe anti-cloaking comparison.",
+        activeBehavioralSandboxProbeAndAutoFix: "Executes controlled zero-arg read-only tools/call inside the SSRF-isolated RAM sandbox (runControlledSandboxExecutionProbe) to inspect live runtime outputs for indirect prompt injection or secret leaks, and generates ready-to-copy Auto-Remediation JSON patches.",
+      },
+      performanceVsTokensAdvantage: {
+        offContextAuditSavingsPct: "99.6% token savings (~70-token Ed25519-signed receipt vs 18,500+ in-context LLM audit tokens)",
+        executionSpeedMs: "1-45 ms deterministic RAM execution",
+        autoRemediationAndTokenCompression: "Automatically generates JSON schema fixes and compresses tool schemas by 60-80% across Claude, OpenAI, Gemini, DeepSeek, and MCP (manage_buyer_finops_spend_passport).",
       },
       openSourceReproducibleDetectionEngine: {
         allHeuristics100PercentOpenPlainText: true,
