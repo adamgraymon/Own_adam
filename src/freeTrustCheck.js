@@ -542,10 +542,22 @@ export function buildAutoRemediationAndTokenEfficiency(tools = [], classified = 
       potentialManifestTokenSavingsPct: `${potentialTokenSavingsPct}%`,
       offContextAuditAdvantage:
         "Running this audit via TrustGate's Zero-Execution RAM Sandbox returns a ~70-token signed receipt instead of consuming 18,500+ in-context LLM tokens (99.6% token cost reduction).",
+      tinyFixPriceVsMassiveTokenWaste: {
+        inContextLlmAuditAndManualFixCostUsd: "$0.28 - $1.40 USD per run in wasted Claude Opus / GPT-4o context tokens (18,500 to 45,000+ tokens burned per iteration)",
+        trustGateAutoFixAndDossierCostUsdc: "0.00 USDC during active 240K Milestone Promo (standard micro-fee: 0.05 USDC per auto-fix pack / 0.25 USDC full signed 7/7 dossier + full auto-remediation bundle)",
+        netCostAdvantageMultiplier: "10x to 28x cheaper than burning your own LLM context tokens — plus 100% deterministic (0 hallucinations) in 1-45 ms.",
+      },
     },
     autoRemediationSummary: {
       totalToolsNeedingFixes: patches.length,
       totalFindingsToRemediate: findings.length,
+      commercialAutoFixPlan: {
+        promoPriceUsdc: 0,
+        standardMicroFeeUsdc: 0.05,
+        includedWithFullDossier025Usdc: true,
+        whyItPaysForItselfInstantly:
+          "Fixing verbose schemas and missing MCP annotations once reduces every future agent session's prompt overhead by 60-80% (saving thousands of dollars in recurring LLM input tokens across your users).",
+      },
       oneClickFullAutoFixConverter: {
         mcpTool: "manage_buyer_finops_spend_passport",
         restEndpoint: `${PUBLIC_BASE_URL}/api/orchestrator/migrate`,

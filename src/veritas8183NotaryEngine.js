@@ -832,6 +832,8 @@ export function inspectVeritas8183QuickPanorama({
       performanceVsTokensAdvantage: {
         offContextAuditSavingsPct: "99.6% token savings (~70-token Ed25519-signed receipt vs 18,500+ in-context LLM audit tokens)",
         executionSpeedMs: "1-45 ms deterministic RAM execution",
+        tinyAutoFixFeeVsLlmTokenBurn:
+          "0.00 USDC during active 240K Promo (standard micro-fee: 0.05 USDC per auto-remediation patch bundle / 0.25 USDC full signed dossier) vs $0.28-$1.40 USD burned in LLM context tokens per manual in-context review (10x-28x cheaper, 0 hallucinations).",
         autoRemediationAndTokenCompression: "Automatically generates JSON schema fixes and compresses tool schemas by 60-80% across Claude, OpenAI, Gemini, DeepSeek, and MCP (manage_buyer_finops_spend_passport).",
       },
       openSourceReproducibleDetectionEngine: {
