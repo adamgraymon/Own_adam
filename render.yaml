@@ -1,10 +1,10 @@
 services:
   - type: web
     name: trustgate-erc8183-m2m-auditor
-    runtime: node
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: free
-    buildCommand: npm install
-    startCommand: node src/server.js
     envVars:
       - key: NODE_ENV
         value: production

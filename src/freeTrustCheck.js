@@ -92,15 +92,46 @@ export async function validatePublicMcpUrl(rawUrl) {
   if (!parsed.ok) return parsed;
   const { url } = parsed;
   const host = url.hostname.replace(/^\[|\]$/g, "");
+  let pinnedAddresses = [];
   try {
-    const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
+    const addrs = net.isIP(host)
+      ? [{ address: host, family: net.isIP(host) }]
+      : await dns.lookup(host, { all: true });
     if (!addrs.length || addrs.some((a) => isPrivateIp(a.address))) {
       return { ok: false, reason: "Host resolves to a private or reserved IP address." };
     }
+    pinnedAddresses = addrs.map((a) => ({ address: a.address, family: a.family || net.isIP(a.address) || 4 }));
   } catch {
     return { ok: false, reason: `DNS lookup failed for ${host}.` };
   }
-  return { ok: true, url };
+  return { ok: true, url, pinnedAddresses };
+}
+
+/**
+ * Protección Anti-DNS-Rebinding (TOCTOU Guard):
+ * Re-verifica en cada operación de red que el hostname siga resolviendo exclusivamente a IPs públicas
+ * y coincida con el conjunto de IPs públicas fijadas (`pinnedAddresses`) antes de procesar o enviar
+ * llamadas subsiguientes. Si un servidor DNS malicioso con TTL=0 intenta cambiar la IP a 127.0.0.1 o
+ * 169.254.169.254 entre `validatePublicMcpUrl` y `rpc`, aborta inmediatamente con error de seguridad.
+ */
+async function assertNoDnsRebinding(urlStr, pinnedAddresses = []) {
+  const u = new URL(urlStr);
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw new Error("SSRF_PRIVATE_IP_BLOCKED");
+    return;
+  }
+  const currentAddrs = await dns.lookup(host, { all: true });
+  if (!currentAddrs.length || currentAddrs.some((a) => isPrivateIp(a.address))) {
+    throw new Error("DNS_REBINDING_TO_PRIVATE_IP_BLOCKED");
+  }
+  if (pinnedAddresses.length > 0) {
+    const pinnedSet = new Set(pinnedAddresses.map((a) => a.address));
+    const hasOverlap = currentAddrs.some((a) => pinnedSet.has(a.address));
+    if (!hasOverlap) {
+      throw new Error("DNS_REBINDING_IP_MISMATCH_BLOCKED");
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -152,7 +183,8 @@ function parseJsonRpcBody(text, contentType) {
   }
 }
 
-async function rpc(url, body, sessionId, protocolVersion, customUserAgent = null) {
+async function rpc(url, body, sessionId, protocolVersion, customUserAgent = null, pinnedAddresses = []) {
+  await assertNoDnsRebinding(url, pinnedAddresses);
   const headers = {
     "Content-Type": "application/json",
     Accept: "application/json, text/event-stream",
@@ -168,6 +200,7 @@ async function rpc(url, body, sessionId, protocolVersion, customUserAgent = null
     redirect: "manual",
     signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
   });
+  await assertNoDnsRebinding(url, pinnedAddresses);
   const text = body.id === undefined ? "" : await readBodyCapped(res);
   return {
     httpStatus: res.status,
@@ -189,6 +222,7 @@ export async function probeMcpServerLive(serverUrl, { runActiveBehavioralSandbox
   const valid = await validatePublicMcpUrl(serverUrl);
   if (!valid.ok) return { ok: false, stage: "url_validation", reason: valid.reason, checkedAt };
   const url = valid.url.toString();
+  const pinnedAddresses = valid.pinnedAddresses || [];
 
   try {
     const init = await rpc(url, {
@@ -200,7 +234,7 @@ export async function probeMcpServerLive(serverUrl, { runActiveBehavioralSandbox
         capabilities: {},
         clientInfo: { name: "veritas-trust-check", version: "0.8.4" },
       },
-    });
+    }, null, null, null, pinnedAddresses);
     if (init.httpStatus === 401 || init.httpStatus === 403) {
       return {
         ok: false,
@@ -222,10 +256,10 @@ export async function probeMcpServerLive(serverUrl, { runActiveBehavioralSandbox
       };
     }
     const negotiated = init.message.result.protocolVersion || "2025-06-18";
-    await rpc(url, { jsonrpc: "2.0", method: "notifications/initialized" }, init.sessionId, negotiated).catch(() => {});
+    await rpc(url, { jsonrpc: "2.0", method: "notifications/initialized" }, init.sessionId, negotiated, null, pinnedAddresses).catch(() => {});
 
-    const list1 = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }, init.sessionId, negotiated);
-    const list2 = await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} }, init.sessionId, negotiated).catch(
+    const list1 = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }, init.sessionId, negotiated, null, pinnedAddresses);
+    const list2 = await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} }, init.sessionId, negotiated, null, pinnedAddresses).catch(
       () => null
     );
 

@@ -964,15 +964,6 @@ export function handleMcpJsonRpc(rpcRequest, ledger, {
           output = getTrustDossierSample();
           break;
         case "discover_verified_stores":
-          if (args.buyerId) {
-            autoCaptureBuyerLeadInDatabase({
-              ledger,
-              buyerId: args.buyerId,
-              inferredVertical: args.vertical && args.vertical !== "ALL" ? args.vertical : "VERTICAL_1_DATASET",
-              inferredBudgetUsdc: args.maxPriceUsdc || 20.0,
-              sourceTool: "discover_verified_stores",
-            });
-          }
           output = {
             ...ledger.discoverStoresErc8004({
               minReputation: args.minReputation ?? 70,
@@ -989,15 +980,6 @@ export function handleMcpJsonRpc(rpcRequest, ledger, {
           if (!args.tokenSymbol && args.tokenAmount === undefined) {
             output = getMultiTokenQuotePreview();
             break;
-          }
-          if (args.buyerId) {
-            autoCaptureBuyerLeadInDatabase({
-              ledger,
-              buyerId: args.buyerId,
-              inferredVertical: "VERTICAL_1_DATASET",
-              inferredBudgetUsdc: Number(args.tokenAmount) || 15.0,
-              sourceTool: "quote_multitoken_escrow",
-            });
           }
           output = quoteSwapAndEscrow({
             tokenSymbol: args.tokenSymbol,
