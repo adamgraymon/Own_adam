@@ -1,6 +1,11 @@
 name: Publish MCP Registry Provenance (GitHub OIDC)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "server.json"
+      - ".github/workflows/publish-mcp.yml"
   release:
     types: [published]
   workflow_dispatch:
@@ -24,10 +29,24 @@ jobs:
       - name: Run sandbox and trust verification suite
         run: node --test test/sandbox.test.js test/freeTrustCheck.test.js
 
-      - name: Publish Canonical Package and VERITAS-8183 Alias to Official MCP Registry via GitHub OIDC
+      - name: Publish Canonical Package and All 11 Vertical Aliases to Official MCP Registry via GitHub OIDC
         run: |
           curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish || true
-          node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("server.json","utf8")); s.name="io.github.adamgraymon/veritas-8183-3star-rating-seal"; fs.writeFileSync("server.json",JSON.stringify(s,null,2));'
-          ./mcp-publisher publish || true
+          for pkg in \
+            "io.github.adamgraymon/trustgate-erc8183-mcp" \
+            "io.github.adamgraymon/veritas-8183-3star-rating-seal" \
+            "io.github.adamgraymon/veritas-8183-agent-notary-witness" \
+            "io.github.adamgraymon/agent-finops-budget-spend-guard" \
+            "io.github.adamgraymon/x402-bazaar-micro-auditor" \
+            "io.github.adamgraymon/quant-backtest-escrow-auditor" \
+            "io.github.adamgraymon/solidity-smart-contract-escrow-auditor" \
+            "io.github.adamgraymon/x402-erc8004-api-sla-escrow" \
+            "io.github.adamgraymon/agent-skill-security-escrow-auditor" \
+            "io.github.adamgraymon/rag-embedding-poisoning-escrow-auditor" \
+            "io.github.adamgraymon/ai-inference-proof-escrow-auditor" \
+            "io.github.adamgraymon/depin-gpu-compute-sla-escrow"; do
+            echo "Publishing $pkg@0.8.4 via GitHub OIDC..."
+            node -e "const fs=require('fs'); const s=JSON.parse(fs.readFileSync('server.json','utf8')); s.name='$pkg'; s.version='0.8.4'; fs.writeFileSync('server.json',JSON.stringify(s,null,2));"
+            ./mcp-publisher publish || true
+          done
