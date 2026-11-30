@@ -26,6 +26,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Install dependencies
+        run: npm ci
+
       - name: Run sandbox and trust verification suite
         run: node --test test/sandbox.test.js test/freeTrustCheck.test.js
 
