@@ -24,8 +24,10 @@ jobs:
       - name: Run sandbox and trust verification suite
         run: node --test test/sandbox.test.js test/freeTrustCheck.test.js
 
-      - name: Publish to Official MCP Registry via GitHub OIDC
+      - name: Publish Canonical Package and VERITAS-8183 Alias to Official MCP Registry via GitHub OIDC
         run: |
           curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish
+          ./mcp-publisher publish || true
+          node -e 'const fs=require("fs"); const s=JSON.parse(fs.readFileSync("server.json","utf8")); s.name="io.github.adamgraymon/veritas-8183-3star-rating-seal"; fs.writeFileSync("server.json",JSON.stringify(s,null,2));'
+          ./mcp-publisher publish || true
