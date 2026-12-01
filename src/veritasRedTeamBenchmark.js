@@ -1867,7 +1867,9 @@ export async function runVeritasRedTeamBenchmark({ forceRefresh = false } = {}) 
     ...canonicalBody,
   };
 
-  cachedScorecard = finalScorecard;
-  cachedAtMs = Date.now();
+  if (finalScorecard.ok) {
+    cachedScorecard = finalScorecard;
+    cachedAtMs = Date.now();
+  }
   return finalScorecard;
 }

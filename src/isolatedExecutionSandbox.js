@@ -24,7 +24,7 @@ export const SANDBOX_DEFAULT_LIMITS = Object.freeze({
   maxYoungGenerationSizeMb: 8,
   stackSizeMb: 2,
   cpuTimeoutMs: 450,
-  workerHardKillTimeoutMs: 900,
+  workerHardKillTimeoutMs: 3000,
   maxCodeBytes: 64 * 1024,
 });
 
