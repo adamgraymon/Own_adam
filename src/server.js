@@ -289,7 +289,9 @@ export function createLabServer({
 
   return http.createServer(async (req, res) => {
     try {
-      const baseUrl = `http://${req.headers.host || `localhost:${PORT}`}`;
+      const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+      const proto = forwardedProto === "https" ? "https" : "http";
+      const baseUrl = `${proto}://${req.headers.host || `localhost:${PORT}`}`;
       const url = new URL(req.url, baseUrl);
       url.pathname = url.pathname.replace(/(?:%60|%2[aA]|[`*])+$/g, "");
       const ownerRoute = (req.method === "GET" && url.pathname === "/api/state") ||
