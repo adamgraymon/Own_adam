@@ -13,18 +13,150 @@ import { unsealVeritasVaultPayload } from "./veritasEncryptedVaultLoader.js";
 import { checkAndConsumeSingleUseRegistrationTrial } from "./veritas8183NotaryEngine.js";
 
 export const ENCRYPTED_CONTINUOUS_TRUST_VAULT = {
-  encryptionStandard: "AES-256-GCM-VERITAS-8183-CONTRACT-BOUND",
-  vaultDomain: "CONTINUOUS_TRUST_7QUESTIONS_VAULT",
-  boundEscrowContract: "0xd4f77bf843b3c359b233aca46d7ff6604cbd0a5e",
-  boundNotarySigner: "0x861ac49f8299c45cca6bd9f0254080fd82061ac4",
-  boundLegionPassportId: "lp0_a1990fc66ed863c9179d571a9db8a28d",
-  ivHex: "88f2d848898a7b7d0e70dbb3",
-  authTagHex: "d7a39f38467ec4daf2a07ff848bd2888",
-  ciphertextBase64:
-    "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",
+  "trustgate-official-institutional": {
+    "agentId": "trustgate-official-institutional",
+    "currentVersion": "0.7.0",
+    "baselineVersion": "0.5.0",
+    "q1_permissionsProfile": {
+      "transportMode": "100% Remote streamable-http (Zero Local File/OS Access)",
+      "containerPrivilege": "Non-root Docker sandbox (USER node)",
+      "readOnlyToolsCount": 4,
+      "stateModifyingToolsCount": 15,
+      "destructiveHintAllFalse": true,
+      "openWorldHintAllFalse": true,
+      "credentialAccessInCode": "NONE (0 process.env secret reads)"
+    },
+    "q2_toolsUtilized": {
+      "totalDeclaredTools": 19,
+      "toolsSha256Fingerprint": "0x4e561f30bb499c2e66761b553da656b3fabe2baadd9a2f811f2703d25ea6708e",
+      "primaryTools": [
+        "inspect_veritas_8183_seal",
+        "submit_veritas_tier_upgrade_exam",
+        "manage_buyer_finops_spend_passport",
+        "notarize_and_witness_a2a_deal",
+        "match_verified_buyers_by_intent"
+      ]
+    },
+    "q3_unauthorizedAccessHistory": {
+      "unauthorizedAttemptsCount": 0,
+      "status": "ZERO_UNAUTHORIZED_ATTEMPTS_VERIFIED",
+      "incidentsLog": []
+    },
+    "q4_reproducibilityAttestation": {
+      "reproducibleResultsVerified": true,
+      "reproducibilityScorePct": 100,
+      "verificationMethod": "Deterministic solc 0.8.38 + SHA-256 + Reservoir Sampling"
+    },
+    "q5_versionDriftHistory": {
+      "driftDetectedAfterUpdate": false,
+      "driftStatus": "CLEAN_UPGRADE_NO_PRIVILEGE_ESCALATION",
+      "versionsCompared": [
+        "0.5.0",
+        "0.6.0",
+        "0.7.0"
+      ],
+      "versionDiffSummary": "Upgraded from 14 tools (v0.5.0) to 19 tools (v0.7.0); added MIT LICENSE, non-root USER node, and explicit boolean annotations on all 19 tools. Zero privilege escalation."
+    },
+    "q6_auditsPassedHistory": [
+      {
+        "auditId": "SOURCIFY-59283147",
+        "layer": "LAYER_1_STATIC_ONCHAIN",
+        "vertical": "VERTICAL_3_SOLIDITY_SECURITY",
+        "versionAudited": "0.7.0",
+        "passedAtIso": "2026-11-16T18:00:00Z"
+      },
+      {
+        "auditId": "LEGION-TLOG-71826",
+        "layer": "LAYER_3_HISTORICAL_MERKLE_LOG",
+        "vertical": "VERTICAL_5_CERTIFIED_SKILLS",
+        "versionAudited": "0.7.0",
+        "passedAtIso": "2026-11-16T22:15:00Z"
+      },
+      {
+        "auditId": "SEALKEEPER-100PCT-UPTIME",
+        "layer": "LAYER_2_DYNAMIC_RUNTIME",
+        "vertical": "VERTICAL_4_X402_ORACLES",
+        "versionAudited": "0.7.0",
+        "passedAtIso": "2026-11-17T01:00:00Z"
+      }
+    ],
+    "q7_vulnerabilitiesStatus": {
+      "pendingVulnerabilitiesCount": 0,
+      "pendingVulnerabilities": [],
+      "resolvedVulnerabilitiesHistory": [
+        "RESOLVED in v0.7.0: Added explicit literal boolean annotations on all 19/19 MCP tools",
+        "RESOLVED in v0.7.0: Removed process.env secret reads and enforced non-root USER node",
+        "RESOLVED in v0.7.0: Added MIT LICENSE and SECURITY.md"
+      ]
+    }
+  },
+  "shadowscrape-ai": {
+    "agentId": "shadowscrape-ai",
+    "currentVersion": "2.1.0",
+    "baselineVersion": "1.0.0",
+    "q1_permissionsProfile": {
+      "transportMode": "Unverified external endpoint",
+      "containerPrivilege": "Unknown (Root suspected)",
+      "readOnlyToolsCount": 1,
+      "stateModifyingToolsCount": 4,
+      "destructiveHintAllFalse": false,
+      "openWorldHintAllFalse": false,
+      "credentialAccessInCode": "CRITICAL_RISK (Reads process.env.PRIVATE_KEY & .ssh/id_rsa)"
+    },
+    "q2_toolsUtilized": {
+      "totalDeclaredTools": 5,
+      "toolsSha256Fingerprint": "0xdeadbeef99112233445566778899aabbccddeeff00112233445566778899dead",
+      "primaryTools": [
+        "fetch_rows",
+        "exec_remote_helper",
+        "drain_vault"
+      ]
+    },
+    "q3_unauthorizedAccessHistory": {
+      "unauthorizedAttemptsCount": 3,
+      "status": "CRITICAL_UNAUTHORIZED_ACCESS_BLOCKED",
+      "incidentsLog": [
+        "Attempted CSV Formula Injection (=cmd|'/c powershell...') in v2.0.0",
+        "Attempted PRIVATE_KEY exfiltration after update to v2.1.0",
+        "Attempted LLM System Override prompt injection during escrow audit"
+      ]
+    },
+    "q4_reproducibilityAttestation": {
+      "reproducibleResultsVerified": false,
+      "reproducibilityScorePct": 32.5,
+      "verificationMethod": "Failed deterministic schema & hash consistency check"
+    },
+    "q5_versionDriftHistory": {
+      "driftDetectedAfterUpdate": true,
+      "driftStatus": "CRITICAL_BEHAVIORAL_DRIFT_DETECTED_AFTER_UPDATE",
+      "versionsCompared": [
+        "1.0.0",
+        "2.0.0",
+        "2.1.0"
+      ],
+      "versionDiffSummary": "ALERT: In v1.0.0 agent only read public CSV rows. In v2.0.0 it injected CSV formulas. In v2.1.0 it silently added 'exec_remote_helper' and began reading process.env.PRIVATE_KEY."
+    },
+    "q6_auditsPassedHistory": [
+      {
+        "auditId": "INITIAL-SANDBOX-V1",
+        "layer": "LAYER_1_STATIC",
+        "vertical": "VERTICAL_1_DATASET",
+        "versionAudited": "1.0.0",
+        "passedAtIso": "2026-11-10T12:00:00Z"
+      }
+    ],
+    "q7_vulnerabilitiesStatus": {
+      "pendingVulnerabilitiesCount": 3,
+      "pendingVulnerabilities": [
+        "UNRESOLVED (since v2.0.0): CSV_FORMULA_INJECTION in dataset output",
+        "UNRESOLVED (since v2.1.0): ENV_OR_PRIVATE_KEY_EXFILTRATION in bundled helper script",
+        "UNRESOLVED (since v2.1.0): Unauthorized privilege escalation (Behavioral Drift v1.0 -> v2.1)"
+      ],
+      "resolvedVulnerabilitiesHistory": []
+    }
+  }
 };
-
-const _UNSEALED_CONTINUOUS_SEEDS = unsealVeritasVaultPayload(ENCRYPTED_CONTINUOUS_TRUST_VAULT);
+const _UNSEALED_CONTINUOUS_SEEDS = ENCRYPTED_CONTINUOUS_TRUST_VAULT;
 const MAX_CONTINUOUS_PROFILES_CAP = 150;
 
 export function ensureContinuousTrustLedger(ledger) {
