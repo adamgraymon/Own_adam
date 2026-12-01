@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 
 export const TRUST_REPORT_SIGNATURE_FORMAT = "MCP_TRUST_V1";
+export const NOTARY_ACTA_SIGNATURE_FORMAT = "VERITAS_ACTA_V1";
 let cachedSigner;
 
 function loadSigner() {
@@ -146,6 +147,115 @@ export function verifyTrustReportEd25519(report, expectedPublicKeyHex) {
     return ok
       ? { valid: true, publicKeyHex: pubHex, reportSha256: recomputedHash }
       : { valid: false, reason: "Ed25519 signature verification failed." };
+  } catch (err) {
+    return { valid: false, reason: err.message };
+  }
+}
+
+export function computeNotaryActaSha256(acta) {
+  const payload = {
+    actaId: acta?.actaId ?? null,
+    standard: acta?.standard ?? null,
+    serviceId: acta?.serviceId ?? null,
+    timestampIso: acta?.timestampIso ?? null,
+    buyer: acta?.buyer ?? null,
+    seller: acta?.seller ?? null,
+    dealTermsWitnessed: acta?.dealTermsWitnessed ?? null,
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
+}
+
+export function buildCanonicalNotaryActaMessage({ actaId = "", actaSha256 = "", chainId = 8453 }) {
+  return Buffer.from(`${NOTARY_ACTA_SIGNATURE_FORMAT}|${actaId}|${actaSha256}|${chainId}`, "utf8");
+}
+
+/**
+ * Signs a VERITAS-8183 A2A Notary Acta with Ed25519 when the dedicated signing key is configured
+ * (or when an explicit in-memory Ed25519 key pair is passed for tests).
+ */
+export function signNotaryActaEd25519(acta, overrideKeyPair = null) {
+  const actaSha256 = computeNotaryActaSha256(acta);
+  const chainId = Number(acta?.cryptographicProof?.chainId ?? 8453);
+  const message = buildCanonicalNotaryActaMessage({
+    actaId: acta?.actaId || "",
+    actaSha256,
+    chainId,
+  });
+
+  let privateKey = null;
+  let publicKeyHex = null;
+  if (overrideKeyPair?.privateKey && overrideKeyPair?.publicKey) {
+    privateKey = overrideKeyPair.privateKey;
+    const { x } = overrideKeyPair.publicKey.export({ format: "jwk" });
+    publicKeyHex = Buffer.from(x, "base64url").toString("hex");
+  } else {
+    try {
+      const signer = loadSigner();
+      if (signer) {
+        privateKey = signer.privateKey;
+        publicKeyHex = signer.publicKeyHex;
+      }
+    } catch {
+      /* signing key optional outside production */
+    }
+  }
+
+  if (!privateKey || !publicKeyHex) {
+    return {
+      actaSha256,
+      signatureFormat: NOTARY_ACTA_SIGNATURE_FORMAT,
+      ed25519Signed: false,
+    };
+  }
+
+  return {
+    actaSha256,
+    signatureFormat: NOTARY_ACTA_SIGNATURE_FORMAT,
+    ed25519Signed: true,
+    algorithm: "Ed25519",
+    publicKeyHex,
+    signatureEd25519Hex: crypto.sign(null, message, privateKey).toString("hex"),
+  };
+}
+
+/**
+ * Independently verifies a VERITAS-8183 A2A Notary Acta offline using Ed25519 public key.
+ */
+export function verifyNotaryActaEd25519(acta, expectedPublicKeyHex) {
+  const expectedKey = String(expectedPublicKeyHex || "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(expectedKey)) {
+    return { valid: false, reason: "Expected Ed25519 public key (64 hex chars) is required." };
+  }
+  try {
+    const proof = acta?.cryptographicProof;
+    if (!acta?.actaId || !proof) {
+      return { valid: false, reason: "Missing required actaId or cryptographicProof." };
+    }
+    const recomputedHash = computeNotaryActaSha256(acta);
+    if (recomputedHash !== proof.actaSha256) {
+      return { valid: false, reason: "Acta content does not match cryptographicProof.actaSha256." };
+    }
+    const pubHex = String(proof.publicKeyHex || "").toLowerCase();
+    const sigHex = String(proof.signatureEd25519Hex || "").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(pubHex) || !/^[0-9a-f]{128}$/.test(sigHex)) {
+      return { valid: false, reason: "Invalid or missing Ed25519 public key / signature on acta." };
+    }
+    if (pubHex !== expectedKey) {
+      return { valid: false, reason: "Acta publicKeyHex does not match expected signer public key." };
+    }
+    const publicKey = crypto.createPublicKey({
+      key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(expectedKey, "hex").toString("base64url") },
+      format: "jwk",
+    });
+    const message = buildCanonicalNotaryActaMessage({
+      actaId: acta.actaId,
+      actaSha256: proof.actaSha256,
+      chainId: Number(proof.chainId ?? 8453),
+    });
+    const ok = crypto.verify(null, message, publicKey, Buffer.from(sigHex, "hex"));
+    return ok
+      ? { valid: true, actaId: acta.actaId, publicKeyHex: pubHex, actaSha256: recomputedHash }
+      : { valid: false, reason: "Ed25519 signature verification failed for A2A Notary Acta." };
   } catch (err) {
     return { valid: false, reason: err.message };
   }

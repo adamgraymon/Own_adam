@@ -29,7 +29,17 @@ import {
   FULL_DOSSIER_SAMPLE,
 } from "./freeTrustCheck.js";
 import { getTrustDossierSample } from "./trustDossierSample.js";
-import { getTrustReportSigningMetadata } from "./reportSignature.js";
+import {
+  getTrustReportPublicKeyHex,
+  getTrustReportSigningMetadata,
+  verifyNotaryActaEd25519,
+} from "./reportSignature.js";
+import {
+  A2A_PROTOCOL_VERSION,
+  A2A_SUPPORTED_SKILLS,
+  handleA2aJsonRpc,
+  verifyBaseMainnetUsdcReserveOnChain,
+} from "./a2aProtocolAdapter.js";
 import { runVeritasRedTeamBenchmark } from "./veritasRedTeamBenchmark.js";
 import {
   FREE_SKILL_REVIEW_SAMPLE_PATH,
@@ -864,6 +874,8 @@ export function createLabServer({
           `- **Live M2M Traffic & Tool Execution Telemetry (Upstash Redis)**: \`GET ${baseUrl}/api/external-traffic\``,
           `- **Public Audited MCP Servers Catalog (40+ servers)**: \`GET ${baseUrl}/trust\` · methodology: \`GET ${baseUrl}/trust/methodology\``,
           `- **VERITAS Red Team 90 Public Benchmark Scorecard (Privacy-Preserving Synthetic Proof + 100% Promise Coverage Matrix)**: \`GET ${baseUrl}/api/benchmark/scorecard\``,
+          `- **Native A2A JSON-RPC 2.0 Endpoint (`a2a/${A2A_PROTOCOL_VERSION}`)**: \`POST ${baseUrl}/a2a\` (supports \`message/send\`, \`tasks/send\`, \`tasks/get\`, \`tasks/cancel\`, \`agent/authenticatedExtendedCard\`)`,
+          `- **A2A Notary Actas Registry & Offline Ed25519 Verifier**: \`GET ${baseUrl}/api/actas\` · \`GET ${baseUrl}/api/actas/{actaId}\` · \`POST ${baseUrl}/api/actas/verify\``,
           `- **Live Isolated Sandbox Detonation Proof**: \`GET ${baseUrl}/api/sandbox/proof\``,
           `- **Public Evaluated Agent Skills Catalog (50+ skills)**: \`GET ${baseUrl}/skills/review\``,
           `- **Dual-Tier AI Catalog & x402 Micro-Bazaar**: \`GET ${baseUrl}/catalog.json\``,
@@ -924,6 +936,8 @@ export function createLabServer({
           ["/trust", "0.98"],
           ["/api/benchmark/scorecard", "0.98"],
           ["/api/sandbox/proof", "0.96"],
+          ["/a2a", "0.96"],
+          ["/api/actas", "0.95"],
           ["/trust/methodology", "0.95"],
           ["/trust/sample.json", "0.95"],
           ["/skills/review", "0.95"],
@@ -990,6 +1004,109 @@ export function createLabServer({
       ) {
         const scorecard = await runVeritasRedTeamBenchmark();
         return sendJson(res, 200, scorecard, { "Access-Control-Allow-Origin": "*" });
+      }
+
+      // =====================================================================
+      // PUERTA A2A NATIVA (Google / Linux Foundation A2A JSON-RPC 2.0) + ACTAS ED25519
+      // =====================================================================
+      if (req.method === "GET" && (url.pathname === "/a2a" || url.pathname === "/a2a/")) {
+        return sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            protocol: "a2a",
+            protocolVersion: A2A_PROTOCOL_VERSION,
+            endpoint: `${baseUrl}/a2a`,
+            agentCard: `${baseUrl}/.well-known/agent.json`,
+            supportedMethods: [
+              "message/send",
+              "tasks/send",
+              "tasks/get",
+              "tasks/cancel",
+              "agent/authenticatedExtendedCard",
+            ],
+            skills: A2A_SUPPORTED_SKILLS,
+          },
+          { "Access-Control-Allow-Origin": "*" }
+        );
+      }
+
+      if (req.method === "POST" && (url.pathname === "/a2a" || url.pathname === "/a2a/")) {
+        recordExternalVisit(req, "/a2a");
+        const rpcPayload = await readJsonBody(req);
+        const parts = Array.isArray(rpcPayload?.params?.message?.parts) ? rpcPayload.params.message.parts : [];
+        for (const part of parts) {
+          const data = part?.data;
+          if (
+            data &&
+            (data.action === "notarize_and_witness_a2a_deal" || data.skillId === "notarize_and_witness_a2a_deal") &&
+            data.paymentTxHash
+          ) {
+            const svcId = data.serviceId || "x402-veritas-deal-witness-acta";
+            const targetSvc =
+              X402_MICRO_BAZAAR_SERVICES[svcId] || X402_MICRO_BAZAAR_SERVICES["x402-veritas-deal-witness-acta"];
+            if (targetSvc) {
+              const minRequired = Number((targetSvc.priceUsdc * 0.85).toFixed(6));
+              data._onChainVerificationResult = await verifyOnChainBaseMainnetUsdcPayment({
+                paymentTxHash: data.paymentTxHash,
+                requiredAmountUsdc: minRequired,
+              });
+            }
+          }
+        }
+        const a2aResp = await handleA2aJsonRpc(rpcPayload, {
+          ledger,
+          baseUrl,
+          allowFreeNotaryPromo: Boolean(getLaunchDossierPromo()),
+        });
+        return sendJson(res, 200, a2aResp, { "Access-Control-Allow-Origin": "*" });
+      }
+
+      if (req.method === "GET" && (url.pathname === "/api/actas" || url.pathname === "/api/actas/")) {
+        const actas = ledger.veritasNotaryRegistry || [];
+        return sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            standard: "VERITAS-8183-A2A-NOTARY-ACTAS",
+            ed25519PublicKeyHex: getTrustReportPublicKeyHex(),
+            verifyEndpoint: `${baseUrl}/api/actas/verify`,
+            count: actas.length,
+            actas: actas.slice(0, 50),
+          },
+          { "Access-Control-Allow-Origin": "*" }
+        );
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/actas/verify") {
+        const body = await readJsonBody(req);
+        const acta = body?.acta || body?.notaryActa || body;
+        const expectedKey = body?.publicKeyHex || getTrustReportPublicKeyHex() || "";
+        const verification = verifyNotaryActaEd25519(acta, expectedKey);
+        return sendJson(res, verification.valid ? 200 : 400, {
+          ok: verification.valid,
+          ...verification,
+        }, { "Access-Control-Allow-Origin": "*" });
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/api/actas/")) {
+        const actaId = decodeURIComponent(url.pathname.slice("/api/actas/".length).trim());
+        const found = (ledger.veritasNotaryRegistry || []).find((a) => a.actaId === actaId);
+        if (!found) {
+          return sendJson(res, 404, { ok: false, error: "ACTA_NOT_FOUND", actaId }, { "Access-Control-Allow-Origin": "*" });
+        }
+        return sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            ed25519PublicKeyHex: getTrustReportPublicKeyHex(),
+            notaryActa: found,
+          },
+          { "Access-Control-Allow-Origin": "*" }
+        );
       }
 
       if (req.method === "GET" && (url.pathname === "/SECURITY.md" || url.pathname === "/security.md")) {
@@ -1256,6 +1373,22 @@ export function createLabServer({
                 paymentTxHash: rpcPayload.params.arguments.paymentTxHash,
                 requiredAmountUsdc: minRequiredWithMaxVipDiscount,
               });
+          }
+        }
+
+        // Verificación real on-chain en Base Mainnet (USDC balanceOf) para candidatos al Sello 3★ Oro
+        if (
+          rpcPayload?.method === "tools/call" &&
+          rpcPayload?.params?.name === "submit_veritas_tier_upgrade_exam" &&
+          (rpcPayload.params?.arguments?.storeId || rpcPayload.params?.arguments?.sampleDeliverable)
+        ) {
+          rpcPayload.params.arguments = rpcPayload.params.arguments || {};
+          rpcPayload.params.arguments._requireOnChainReserveFor3Star = true;
+          const candidateWallet =
+            rpcPayload.params.arguments.publicReserveWallet || rpcPayload.params.arguments.walletAddress;
+          if (candidateWallet) {
+            rpcPayload.params.arguments._onChainReserveVerification =
+              await verifyBaseMainnetUsdcReserveOnChain(candidateWallet);
           }
         }
 

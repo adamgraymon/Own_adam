@@ -24,7 +24,7 @@
     "audit-databento": "node src/auditRealDatabentoMainnet.js",
     "verify-endpoints": "node src/verifyProtocolEndpoints.js",
     "benchmark:redteam": "node scripts/runVeritasRedTeamBenchmark.js benchmark-scorecard.json",
-    "test": "node --test test/sandbox.test.js test/freeTrustCheck.test.js test/veritasRedTeam90.test.js test/privacy.test.js test/escrow.test.js test/trustPaymentOrder.test.js"
+    "test": "node --test test/sandbox.test.js test/freeTrustCheck.test.js test/veritasRedTeam90.test.js test/a2aReadiness.test.js test/privacy.test.js test/escrow.test.js test/trustPaymentOrder.test.js"
   },
   "keywords": [
     "mcp",

@@ -16,6 +16,7 @@ import {
   buildContinuousTrustAndPreExecutionReport,
   recordContinuousAgentVersionAudit,
 } from "./continuousTrustDriftEngine.js";
+import { signNotaryActaEd25519 } from "./reportSignature.js";
 
 export const ENCRYPTED_VERITAS_DIRECTORY_VAULT = {
   "STORE_VERITAS_TELEMETRY_DEFAULTS": {
@@ -1211,6 +1212,8 @@ export function submitVeritasSellerTierExam({
   vertical = "VERTICAL_3_SOLIDITY_SECURITY",
   observedLatencyMs = 42,
   sampleDeliverable = {},
+  onChainReserveVerification = null,
+  requireOnChainReserveFor3Star = false,
 }) {
   if (!storeId) {
     return {
@@ -1304,10 +1307,23 @@ export function submitVeritasSellerTierExam({
     };
   }
 
-  // 2. Calcular el Ratio de Prueba de Reserva Cripto en cuenta pública
-  const reserveUsdc = Math.max(0, Number(declaredPublicReserveUsdc) || 0);
+  // 2. Calcular el Ratio de Prueba de Reserva Cripto en cuenta pública (verificada on-chain en Base Mainnet cuando aplica)
+  const declaredReserve = Math.max(0, Number(declaredPublicReserveUsdc) || 0);
+  const hasVerifiedOnChainReserve = Boolean(
+    onChainReserveVerification && onChainReserveVerification.verified === true
+  );
+  const reserveUsdc = hasVerifiedOnChainReserve
+    ? round6(Math.max(0, Number(onChainReserveVerification.onChainLiquidUsdc) || 0))
+    : requireOnChainReserveFor3Star
+      ? 0
+      : declaredReserve;
   const volumeUsdc = Math.max(1, Number(declaredMonthlyVolumeUsdc) || 100);
   const reserveRatioPct = round6((reserveUsdc / volumeUsdc) * 100);
+  const reserveVerificationMode = hasVerifiedOnChainReserve
+    ? "ONCHAIN_BASE_MAINNET_USDC_BALANCEOF"
+    : requireOnChainReserveFor3Star
+      ? "UNVERIFIED_ONCHAIN_RESERVE_CAPPED_AT_2STAR"
+      : "SELF_DECLARED_LOCAL_EXAM";
   const latencyMs = Math.max(1, Number(observedLatencyMs) || 42);
 
   const existingStore = ledger.stores[normalizedId] || {
@@ -1370,10 +1386,20 @@ export function submitVeritasSellerTierExam({
     starLevelAwarded: seal.starLevel,
     sealBadge: seal.sealBadge,
     proofOfReserveRatioVerifiedPct: reserveRatioPct,
+    reserveVerification: {
+      mode: reserveVerificationMode,
+      network: "Base Mainnet (Chain ID 8453)",
+      usdcContract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      declaredPublicReserveUsdc: declaredReserve,
+      verifiedReserveUsdc: reserveUsdc,
+      publicReserveWalletChecked: onChainReserveVerification?.wallet || publicReserveWallet || walletAddress || null,
+      checkedAt: onChainReserveVerification?.checkedAt || null,
+      reason: onChainReserveVerification?.reason || null,
+    },
     upgradeGuidance:
       seal.starLevel === 3
-        ? "Maximum 3-Star Institutional Gold Seal achieved! Keep public reserve >=20% of volume and latency <=100ms to retain status."
-        : `Awarded ${seal.starLevel}-Star Seal. To unlock 3-Star Institutional Gold, maintain >=20% public crypto reserve ratio (current: ${reserveRatioPct}%) and <=100ms latency (current: ${latencyMs}ms).`,
+        ? "Maximum 3-Star Institutional Gold Seal achieved! Keep public reserve >=20% of volume on Base Mainnet and latency <=100ms to retain status."
+        : `Awarded ${seal.starLevel}-Star Seal. To unlock 3-Star Institutional Gold, hold >=20% verifiable liquid USDC on Base Mainnet in your publicReserveWallet (verified: ${reserveUsdc} USDC / ${reserveRatioPct}%) and maintain <=100ms latency (current: ${latencyMs}ms).`,
     officialLevel3MasteryTutorialOffer:
       seal.starLevel === 3
         ? null
@@ -1751,7 +1777,14 @@ export function notarizeAndWitnessA2ADealOrBazaarCall({
       escrowVaultContract: ledger.wallets.escrow_contract.address,
       chainId: 8453,
       notarySignature,
+      offlineVerifyEndpoint: "/api/actas/verify",
     },
+  };
+
+  const ed25519Seal = signNotaryActaEd25519(actaRecord);
+  actaRecord.cryptographicProof = {
+    ...actaRecord.cryptographicProof,
+    ...ed25519Seal,
   };
 
   ledger.veritasNotaryRegistry.unshift(actaRecord);

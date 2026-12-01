@@ -23,6 +23,7 @@ import {
 } from "./veritas8183NotaryEngine.js";
 import { listPublicTrustRecords } from "./freeTrustCheck.js";
 import { listEvaluatedSkills } from "./skillReview.js";
+import { A2A_PROTOCOL_VERSION, A2A_SUPPORTED_SKILLS } from "./a2aProtocolAdapter.js";
 
 function round6(n) {
   return Math.round(n * 1e6) / 1e6;
@@ -901,12 +902,21 @@ export class AgenticEscrowLedger {
       },
       endpoints: {
         agentCard: `${baseUrl}/.well-known/agent.json`,
+        a2aJsonRpcEndpoint: `${baseUrl}/a2a`,
         x402BazaarListing: `${baseUrl}/.well-known/x402-bazaar.json`,
         openApiSpec: `${baseUrl}/openapi.json`,
         mcpHttpJsonRpc: `${baseUrl}/mcp`,
         x402EscrowEndpoint: `${baseUrl}/api/m2m/escrow`,
         reputationRegistry: `${baseUrl}/api/m2m/stores`,
+        actasRegistry: `${baseUrl}/api/actas`,
+        actasOfflineVerify: `${baseUrl}/api/actas/verify`,
+        redTeam90Scorecard: `${baseUrl}/api/benchmark/scorecard`,
       },
+      protocolVersion: A2A_PROTOCOL_VERSION,
+      url: `${baseUrl}/a2a`,
+      defaultInputModes: ["application/json", "text/plain"],
+      defaultOutputModes: ["application/json", "text/plain"],
+      skills: A2A_SUPPORTED_SKILLS,
       capabilities: [
         "erc8004-reputation-filtering",
         "multitoken-to-usdc-atomic-quote",

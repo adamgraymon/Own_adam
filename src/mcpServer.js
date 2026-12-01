@@ -1381,6 +1381,8 @@ export function handleMcpJsonRpc(rpcRequest, ledger, {
             vertical: args.vertical,
             observedLatencyMs: args.observedLatencyMs,
             sampleDeliverable: args.sampleDeliverable || {},
+            onChainReserveVerification: args._onChainReserveVerification || null,
+            requireOnChainReserveFor3Star: Boolean(args._requireOnChainReserveFor3Star),
           });
           break;
         case "manage_buyer_finops_spend_passport": {
