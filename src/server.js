@@ -876,7 +876,7 @@ export function createLabServer({
           `- **Live M2M Traffic & Tool Execution Telemetry (Upstash Redis)**: \`GET ${baseUrl}/api/external-traffic\``,
           `- **Public Audited MCP Servers Catalog (40+ servers)**: \`GET ${baseUrl}/trust\` · methodology: \`GET ${baseUrl}/trust/methodology\``,
           `- **VERITAS Red Team 90 Public Benchmark Scorecard (Privacy-Preserving Synthetic Proof + 100% Promise Coverage Matrix)**: \`GET ${baseUrl}/api/benchmark/scorecard\``,
-          `- **Native A2A JSON-RPC 2.0 Endpoint (`a2a/${A2A_PROTOCOL_VERSION}`)**: \`POST ${baseUrl}/a2a\` (supports \`message/send\`, \`tasks/send\`, \`tasks/get\`, \`tasks/cancel\`, \`agent/authenticatedExtendedCard\`)`,
+          `- **Native A2A JSON-RPC 2.0 Endpoint (\`a2a/${A2A_PROTOCOL_VERSION}\`)**: \`POST ${baseUrl}/a2a\` (supports \`message/send\`, \`tasks/send\`, \`tasks/get\`, \`tasks/cancel\`, \`agent/authenticatedExtendedCard\`)`,
           `- **A2A Notary Actas Registry & Offline Ed25519 Verifier**: \`GET ${baseUrl}/api/actas\` · \`GET ${baseUrl}/api/actas/{actaId}\` · \`POST ${baseUrl}/api/actas/verify\``,
           `- **Live Isolated Sandbox Detonation Proof**: \`GET ${baseUrl}/api/sandbox/proof\``,
           `- **Public Evaluated Agent Skills Catalog (50+ skills)**: \`GET ${baseUrl}/skills/review\``,
