@@ -18,11 +18,11 @@ function redisKey() {
 }
 
 function notaryActasRedisKey() {
-  return process.env.NOTARY_ACTAS_REDIS_KEY || "veritas:notary-actas:v1";
+  return "veritas:notary-actas:v1";
 }
 
 function buyerPassportsRedisKey() {
-  return process.env.BUYER_PASSPORTS_REDIS_KEY || "veritas:buyer-passports:v1";
+  return "veritas:buyer-passports:v1";
 }
 
 function dataFilePath() {
