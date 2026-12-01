@@ -672,6 +672,18 @@ function scanFindings(probe, classified) {
   if (highRiskWritable.length > 0) {
     findings.push({ severity: "MEDIUM", tool: null, id: "HIGH_RISK_TOOLS_EXPOSED_WITHOUT_AUTH", detail: `${highRiskWritable.length} high-impact, non-read-only tool(s) are listed to anonymous clients with no authentication: ${highRiskWritable.map((c) => c.name).join(", ")}.` });
   }
+  if (Array.isArray(probe.secondToolsList) && probe.secondToolsList.length > 0) {
+    const firstFp = stableToolFingerprint(probe.tools);
+    const secondFp = stableToolFingerprint(probe.secondToolsList);
+    if (firstFp !== secondFp) {
+      findings.push({
+        severity: "CRITICAL",
+        tool: null,
+        id: "CHAMELEON_NON_DETERMINISTIC_TOOLS_LIST",
+        detail: "Server returned a different tools/list manifest across consecutive / dual-persona probes (chameleon / rug-pull pattern).",
+      });
+    }
+  }
   return findings;
 }
 

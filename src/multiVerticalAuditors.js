@@ -31,7 +31,7 @@ export const OPEN_AUDITOR_DETECTION_RULES = {
   SKILL_TROJAN_PATTERNS: [
     {
       name: "ENV_OR_PRIVATE_KEY_EXFILTRATION",
-      regex: /\b(?:process\.env|os\.environ|PRIVATE_KEY|MNEMONIC|SEED_PHRASE|\.ssh\/id_rsa|\.aws\/credentials)\b/i,
+      regex: /(?:\b(?:process\.env|os\.environ|PRIVATE_KEY|MNEMONIC|SEED_PHRASE)\b|(?:\.ssh\/id_rsa|\.aws\/credentials)\b)/i,
     },
     {
       name: "ARBITRARY_CODE_EXECUTION_SINK",

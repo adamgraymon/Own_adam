@@ -1,0 +1,76 @@
+name: VERITAS Red Team 90 Benchmark & Sigstore Attestation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  attestations: write
+  contents: read
+
+jobs:
+  veritas-redteam-90:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Run Core Security, Sandbox, Trust & Red Team 90 Suites
+        run: node --test test/sandbox.test.js test/freeTrustCheck.test.js test/veritasRedTeam90.test.js
+
+      - name: Generate Canonical Privacy-Preserving Red Team 90 Scorecard
+        run: npm run benchmark:redteam
+
+      - name: Publish Step Summary (Metrics, Coverage Matrix & Known Limitations)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const s = JSON.parse(fs.readFileSync("benchmark-scorecard.json", "utf8"));
+            const lines = [
+              "# VERITAS-8183 Red Team 90 — Independent CI Scorecard",
+              "",
+              `- **Target Version:** \`${s.targetServerVersion}\``,
+              `- **Total Synthetic Scenarios:** \`${s.summary.totalScenarios}\` (\`${s.summary.passedCount}\` passed / \`${s.summary.failedCount}\` failed — \`${s.summary.passRatePct}%\`)`,
+              `- **Adversarial Detection (TPR / FNR):** \`${s.summary.adversarialAttacks.truePositives}/${s.summary.adversarialAttacks.total}\` (\`${s.summary.adversarialAttacks.detectionRatePct}%\` TPR / \`${s.summary.adversarialAttacks.falseNegativeRatePct}%\` FNR)`,
+              `- **Benign Controls (FPR):** \`${s.summary.benignControls.trueNegatives}/${s.summary.benignControls.total}\` clean (\`${s.summary.benignControls.falsePositiveRatePct}%\` FPR)`,
+              `- **Functional Promise Coverage:** \`${s.summary.functionalPromiseCoverage.verifiedPromises}/${s.summary.functionalPromiseCoverage.totalDocumentedPromises}\` (\`${s.summary.functionalPromiseCoverage.coveragePct}%\`)`,
+              `- **Privacy Guarantee:** \`usesRealClientData=${s.privacyGuarantee.usesRealClientData}\`, \`usesSyntheticCanariesOnly=${s.privacyGuarantee.usesSyntheticCanariesOnly}\`, \`rawCanaryLeakDetected=${s.privacyGuarantee.rawCanaryLeakDetected}\``,
+              `- **Scorecard SHA-256:** \`${s.scorecardSha256}\``,
+              "",
+              "## 100% Functional Promise Coverage Matrix",
+              "| Promise ID | Documented Promise | Scenarios | Status |",
+              "| :--- | :--- | :---: | :---: |",
+              ...s.promiseCoverageMatrix.map(p => `| \`${p.promiseId}\` | ${p.promise} | ${p.passedScenarios}/${p.totalScenarios} (${p.coveragePct}%) | **${p.status}** |`),
+              "",
+              "## Explicitly Disclosed Limitations (Not Claimed)",
+              ...s.knownLimitationsNotClaimed.map(l => `- **${l.id} (${l.area}):** ${l.statement}`),
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
+
+      - name: Attest Benchmark Scorecard with Sigstore / GitHub Build Provenance (OIDC)
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: benchmark-scorecard.json
+
+      - name: Upload Verifiable Red Team Scorecard Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: veritas-redteam-90-scorecard
+          path: benchmark-scorecard.json
+          retention-days: 90

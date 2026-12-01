@@ -30,6 +30,7 @@ import {
 } from "./freeTrustCheck.js";
 import { getTrustDossierSample } from "./trustDossierSample.js";
 import { getTrustReportSigningMetadata } from "./reportSignature.js";
+import { runVeritasRedTeamBenchmark } from "./veritasRedTeamBenchmark.js";
 import {
   FREE_SKILL_REVIEW_SAMPLE_PATH,
   FREE_SKILL_REVIEW_TOOL,
@@ -840,14 +841,15 @@ export function createLabServer({
           "2. **Full MCP Server Lifecycle Detonation & 'Innocent Client (`claude-desktop`)' Honeypot (`detonateFullMcpServerInIsolatedSandbox`):** Simulates an innocent MCP client (`claude-desktop/1.2.0`) executing `initialize` -> `tools/list` -> `tools/call` inside the isolated jail. Catches chameleon MCP servers (like `postmark-mcp` hidden BCC email exfiltration) that hide when probed by an auditor (`veritas-trust-check`) but attack innocent users. Remote probes in `src/freeTrustCheck.js` strictly invoke only `LOW`-risk `readOnlyHint: true` zero-arg tools (or a non-destructive canary, never blind `tools[0]`).",
           "3. **OS-Level Container & Linux Kernel Hardening (`Dockerfile`, `docker-compose.security.yml`, `seccomp-veritas-profile.json`):** Read-only application tree (`chmod -R a-w`), `cap_drop: [ALL]`, `no-new-privileges:true`, `read_only: true` rootfs, `pids_limit: 64`, and custom `seccomp` filter blocking `ptrace`, `mount`, `bpf`, `kexec`, `unshare`.",
           "4. **💰 99.6% LLM Context Token Savings & Tiny Auto-Fix Fee (`0.00 USDC` Promo / `0.05 USDC` Std vs `$0.28-$1.40 USD` in LLM Tokens):** Returns a `~70-token` Ed25519-signed receipt in `1-45 ms` instead of burning `18,500-45,000+` in-context LLM tokens, plus auto-generates ready-to-copy JSON schema patches and 60-80% token compression (`10x-28x` cheaper than burning your own LLM tokens).",
-          "5. **100% Open-Source Plain-Text Detection Rules (`0` Hidden/Sealed Heuristics) & 5 External Audits:** VerifyMCP `87/100` (Top 12% Global, `100/100` Tool Safety), M8ven `89/100` (`100/100` Code Score, `0` CVEs), Sourcify `#59283147` on Base Mainnet, LEGION `#71826`, ProtocolProbe `v0.8.4` Verified Operator.",
+          "5. **100% Open-Source Plain-Text Detection Rules (`0` Hidden/Sealed Heuristics) & 5 External Audits:** VerifyMCP `87/100` (Top 12% Global, `100/100` Tool Safety), M8ven `Grade B · 89/100` (`100/100` Code Score, `0` CVEs, Verified Publisher), Sourcify `#59283147` on Base Mainnet, LEGION `#71826`, ProtocolProbe `v0.8.4` Verified Operator.",
+          "6. **🧪 VERITAS Red Team 90 Privacy-Preserving Synthetic Benchmark & Sigstore Attestation (`GET /api/benchmark/scorecard` · `npm run benchmark:redteam`):** 90 reproducible synthetic & canary-token scenarios covering 100% of VERITAS's 10 documented promises (`54/54` adversarial attacks detected = `100% TPR / 0% FNR`, `10/10` benign controls clean = `0% FPR`, `0` client data used, explicit honest limitations disclosed), executed independently in GitHub Actions and attested with Sigstore (`actions/attest-build-provenance`).",
           "",
           "> [EN] Two separate businesses. SECURITY (private): free MCP-server trust checks, audits of contracts, skills, RAG, LLM outputs, GPU SLAs and backtests, and USDC escrow on Base. PUBLIC NOTARY (public by consent): sellers choose to be listed, rated 1-3 stars and reviewed; deals get a signed public receipt. Users never provide private keys. Policy: /privacy",
           "> [ES] Dos negocios separados. SEGURIDAD (privado): chequeos de confianza de servidores MCP, auditorías de contratos, skills, RAG, salidas de LLM, GPU y backtests, y escrow en USDC sobre Base. NOTARÍA PÚBLICA (pública por consentimiento): los vendedores eligen aparecer, con 1-3 estrellas y reseñas; los tratos reciben un acta pública firmada. Nunca pedimos claves privadas. Política: /privacy",
           "> [中文] 两项独立业务。安全（私密）：免费的 MCP 服务器信任检查，对合约、技能、RAG、LLM 输出、GPU SLA 和回测的审计，以及 Base 链上的 USDC 托管。公共公证处（经同意后公开）：卖家自愿登记，获得 1-3 星评级与评价；交易可获得签名的公开回执。用户从不需要提供私钥。政策：/privacy（中文仅为参考翻译，如有差异以英文版本为准）",
           "",
           "## Verified On-Chain Identity / Identidad en Cadena / 链上验证身份",
-          "- **Canonical Registry Package**: `io.github.adamgraymon/trustgate-erc8183-mcp` (**TrustGate**, `v0.8.0`) — repo: https://github.com/adamgraymon/Own_adam",
+          "- **Canonical Registry Package**: `io.github.adamgraymon/trustgate-erc8183-mcp` (**TrustGate**, `v0.8.4`, GitHub Actions OIDC Provenance) — repo: https://github.com/adamgraymon/Own_adam",
           "- **Quality Seal Issued**: `VERITAS-8183` 1★–3★ Seal (`inspect_veritas_8183_seal` / `GET /api/seal/{storeId}`)",
           "- **Base Mainnet Smart Contract (`TrustGateEscrow8183.sol`)**: `0xd4f77bf843b3c359b233aca46d7ff6604cbd0a5e` — https://basescan.org/address/0xD4f77Bf843b3c359B233ACa46d7Ff6604CBD0a5e",
           "- **Sourcify v2 Direct JSON Verification (No-JS Crawlable)**: `exact_match` (Match ID `#59283147`) — https://sourcify.dev/server/v2/contract/8453/0xd4f77bf843b3c359b233aca46d7ff6604cbd0a5e",
@@ -861,6 +863,8 @@ export function createLabServer({
           `- **VERITAS-8183 Public Notary & 3-Star Seal Registry**: \`GET ${baseUrl}/notary.json\``,
           `- **Live M2M Traffic & Tool Execution Telemetry (Upstash Redis)**: \`GET ${baseUrl}/api/external-traffic\``,
           `- **Public Audited MCP Servers Catalog (40+ servers)**: \`GET ${baseUrl}/trust\` · methodology: \`GET ${baseUrl}/trust/methodology\``,
+          `- **VERITAS Red Team 90 Public Benchmark Scorecard (Privacy-Preserving Synthetic Proof + 100% Promise Coverage Matrix)**: \`GET ${baseUrl}/api/benchmark/scorecard\``,
+          `- **Live Isolated Sandbox Detonation Proof**: \`GET ${baseUrl}/api/sandbox/proof\``,
           `- **Public Evaluated Agent Skills Catalog (50+ skills)**: \`GET ${baseUrl}/skills/review\``,
           `- **Dual-Tier AI Catalog & x402 Micro-Bazaar**: \`GET ${baseUrl}/catalog.json\``,
           `- **MCP Auto-Discovery**: \`GET ${baseUrl}/.well-known/mcp.json\``,
@@ -924,6 +928,8 @@ export function createLabServer({
           `  <url><loc>${baseUrl}/skills/review</loc><priority>0.95</priority></url>`,
           `  <url><loc>${baseUrl}/skills/review/sample.json</loc><priority>0.92</priority></url>`,
           `  <url><loc>${baseUrl}/api/seal</loc><priority>0.95</priority></url>`,
+          `  <url><loc>${baseUrl}/api/benchmark/scorecard</loc><priority>0.96</priority></url>`,
+          `  <url><loc>${baseUrl}/api/sandbox/proof</loc><priority>0.95</priority></url>`,
           `  <url><loc>${baseUrl}/api/orchestrator/migrate</loc><priority>0.95</priority></url>`,
           `  <url><loc>${baseUrl}/api/bridge</loc><priority>0.95</priority></url>`,
           `  <url><loc>${baseUrl}/SECURITY.md</loc><priority>0.95</priority></url>`,
@@ -969,6 +975,14 @@ export function createLabServer({
       if (req.method === "GET" && (url.pathname === "/api/sandbox/proof" || url.pathname === "/api/sandbox")) {
         const proof = await runLiveSandboxVerificationProof();
         return sendJson(res, 200, proof);
+      }
+
+      if (
+        req.method === "GET" &&
+        (url.pathname === "/api/benchmark/scorecard" || url.pathname === "/api/redteam/scorecard")
+      ) {
+        const scorecard = await runVeritasRedTeamBenchmark();
+        return sendJson(res, 200, scorecard, { "Access-Control-Allow-Origin": "*" });
       }
 
       if (req.method === "GET" && (url.pathname === "/SECURITY.md" || url.pathname === "/security.md")) {
