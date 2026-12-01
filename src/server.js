@@ -918,31 +918,38 @@ export function createLabServer({
       }
 
       if (req.method === "GET" && url.pathname === "/sitemap.xml") {
+        const lastmod = new Date().toISOString().slice(0, 10);
+        const sitemapEntries = [
+          ["/", "1.0"],
+          ["/trust", "0.98"],
+          ["/api/benchmark/scorecard", "0.98"],
+          ["/api/sandbox/proof", "0.96"],
+          ["/trust/methodology", "0.95"],
+          ["/trust/sample.json", "0.95"],
+          ["/skills/review", "0.95"],
+          ["/skills/review/sample.json", "0.92"],
+          ["/api/seal", "0.95"],
+          ["/api/orchestrator/migrate", "0.95"],
+          ["/api/bridge", "0.95"],
+          ["/SECURITY.md", "0.95"],
+          ["/notary.json", "0.95"],
+          ["/catalog.json", "0.95"],
+          ["/api/external-traffic", "0.95"],
+          ["/stores/onboarding/sample.json", "0.9"],
+          ["/terms", "0.9"],
+          ["/privacy", "0.9"],
+          ["/llms.txt", "0.96"],
+          ["/.well-known/x402-bazaar.json", "0.9"],
+          ["/.well-known/agent.json", "0.9"],
+          ["/openapi.json", "0.85"],
+        ];
         const sitemapXml = [
           '<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-          `  <url><loc>${baseUrl}/</loc><priority>1.0</priority></url>`,
-          `  <url><loc>${baseUrl}/trust</loc><priority>0.98</priority></url>`,
-          `  <url><loc>${baseUrl}/trust/methodology</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/trust/sample.json</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/skills/review</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/skills/review/sample.json</loc><priority>0.92</priority></url>`,
-          `  <url><loc>${baseUrl}/api/seal</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/api/benchmark/scorecard</loc><priority>0.96</priority></url>`,
-          `  <url><loc>${baseUrl}/api/sandbox/proof</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/api/orchestrator/migrate</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/api/bridge</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/SECURITY.md</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/notary.json</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/catalog.json</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/api/external-traffic</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/stores/onboarding/sample.json</loc><priority>0.9</priority></url>`,
-          `  <url><loc>${baseUrl}/terms</loc><priority>0.9</priority></url>`,
-          `  <url><loc>${baseUrl}/privacy</loc><priority>0.9</priority></url>`,
-          `  <url><loc>${baseUrl}/llms.txt</loc><priority>0.95</priority></url>`,
-          `  <url><loc>${baseUrl}/.well-known/x402-bazaar.json</loc><priority>0.9</priority></url>`,
-          `  <url><loc>${baseUrl}/.well-known/agent.json</loc><priority>0.9</priority></url>`,
-          `  <url><loc>${baseUrl}/openapi.json</loc><priority>0.85</priority></url>`,
+          ...sitemapEntries.map(
+            ([p, prio]) =>
+              `  <url><loc>${baseUrl}${p}</loc><lastmod>${lastmod}</lastmod><priority>${prio}</priority></url>`
+          ),
           "</urlset>",
         ].join("\n");
         res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8" });

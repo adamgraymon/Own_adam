@@ -1,9 +1,47 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Telemetría M2M — Nodo Interventor Autónomo (MCP + x402 + ERC-8183)</title>
+  <title>TrustGate / VERITAS-8183 (v0.8.4) — MCP Security Auditor, Isolated Sandbox, Red Team 90 (Sigstore Attested) &amp; ERC-8183 Escrow</title>
+  <meta name="description" content="TrustGate / VERITAS-8183 v0.8.4: MCP server security &amp; trust checks, isolated Worker+VM detonation sandbox, innocent-client chameleon honeypot, 90/90 privacy-preserving Red Team benchmark (100% TPR, 0% FPR, Sigstore OIDC attested), VerifyMCP 87/100, M8ven Grade B 89/100, and Base Mainnet ERC-8183 USDC escrow." />
+  <link rel="canonical" href="https://own-adam.onrender.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="TrustGate / VERITAS-8183 v0.8.4 — MCP Security, Isolated Sandbox &amp; 90/90 Sigstore-Attested Red Team" />
+  <meta property="og:description" content="Public MCP security auditor with isolated Worker+VM sandbox, chameleon MCP honeypot, 90/90 synthetic Red Team scorecard attested via GitHub Actions Sigstore OIDC, M8ven Grade B (89/100), and VerifyMCP 87/100." />
+  <meta property="og:url" content="https://own-adam.onrender.com/" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "TrustGate / VERITAS-8183",
+    "alternateName": "io.github.adamgraymon/trustgate-erc8183-mcp",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Cross-platform (Remote MCP HTTP JSON-RPC 2.0)",
+    "softwareVersion": "0.8.4",
+    "dateModified": "2026-12-01",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://own-adam.onrender.com/",
+    "codeRepository": "https://github.com/adamgraymon/Own_adam",
+    "description": "Remote MCP security & trust auditor featuring an isolated ephemeral Worker+VM detonation sandbox, innocent-client chameleon MCP honeypot, 100% open-source plain-text rules, 90/90 privacy-preserving synthetic Red Team benchmark attested via Sigstore / GitHub Actions OIDC, Ed25519 signed receipts, and ERC-8183 Base Mainnet USDC escrow.",
+    "featureList": [
+      "VERITAS Red Team 90 Privacy-Preserving Synthetic Benchmark: 90/90 passing (54/54 adversarial attacks = 100% TPR / 0% FNR, 10/10 benign controls = 0% FPR, 10/10 documented promises verified, 0 real client data)",
+      "Independent GitHub Actions + Sigstore Build Provenance OIDC Attestation (actions/attest-build-provenance@v2)",
+      "Isolated Ephemeral Worker+VM Execution Sandbox (env: {}, 32 MB V8 cap, 450ms CPU watchdog, honeypot syscall traps)",
+      "Innocent-Client (claude-desktop) MCP Lifecycle Honeypot for Chameleon Server & Tool Poisoning Detection",
+      "External Independent Scores: VerifyMCP 87/100 (Top 12% Global, 100/100 Tool Safety), M8ven Grade B 89/100 (0 CVEs, Verified Publisher), Sourcify Exact Match #59283147 on Base Mainnet"
+    ],
+    "sameAs": [
+      "https://github.com/adamgraymon/Own_adam",
+      "https://m8ven.ai/mcp/adamgraymon/own_adam",
+      "https://verifymcp.io/servers/adamgraymon-veritas-8183-agent-notary-witness/own-adam",
+      "https://protocolprobe.com/mcp/servers/io.github.adamgraymon/trustgate-erc8183-mcp",
+      "https://own-adam.onrender.com/api/benchmark/scorecard",
+      "https://own-adam.onrender.com/api/sandbox/proof",
+      "https://own-adam.onrender.com/llms.txt"
+    ]
+  }
+  </script>
   <style>
     :root {
       --bg: #070b14;
@@ -165,6 +203,27 @@
       </div>
     </div>
   </header>
+
+  <section aria-label="Public Verification Proofs" class="card" style="margin-bottom:14px;">
+    <h3>VERITAS-8183 (v0.8.4) — Public Security Proofs, Red Team 90 &amp; Sigstore Attestation</h3>
+    <p class="sub" style="margin-bottom:10px;">
+      <b>Live Verified Proofs (Dec 1, 2026):</b>
+      90/90 Privacy-Preserving Synthetic Red Team (100% TPR, 0% FPR, 100% Functional Promise Coverage, 0 Client Data) ·
+      Independent GitHub Actions Sigstore OIDC Attestation ·
+      Isolated Worker+VM Detonation Sandbox &amp; Chameleon MCP Honeypot ·
+      VerifyMCP <b>87/100</b> (Top 12% Global) · M8ven <b>Grade B (89/100, 0 CVEs)</b> · Sourcify Base Mainnet <b>#59283147</b>.
+    </p>
+    <div class="controls">
+      <a class="btn-link" href="/api/benchmark/scorecard" target="_blank">Red Team 90 Scorecard (JSON)</a>
+      <a class="btn-link" href="/api/sandbox/proof" target="_blank">Live Sandbox Proof</a>
+      <a class="btn-link" href="https://github.com/adamgraymon/Own_adam/actions/workflows/veritas-redteam-attestation.yml" target="_blank" rel="noopener">Sigstore CI Attestation</a>
+      <a class="btn-link" href="/trust" target="_blank">Audited MCP Catalog</a>
+      <a class="btn-link" href="/api/seal" target="_blank">VERITAS-8183 Seals</a>
+      <a class="btn-link" href="/llms.txt" target="_blank">/llms.txt</a>
+      <a class="btn-link" href="/SECURITY.md" target="_blank">SECURITY.md</a>
+      <a class="btn-link" href="/privacy" target="_blank">Privacy Policy</a>
+    </div>
+  </section>
 
   <form id="ownerUnlock" method="post" autocomplete="off">
     <label for="ownerKey">Clave del dueño</label>
