@@ -593,7 +593,7 @@ export function buildAutoRemediationAndTokenEfficiency(tools = [], classified = 
       const compactDesc =
         descLen > 160
           ? `${t.description.slice(0, 155).trim()}...`
-          : t.description || `Execute ${t.name} deterministically.`;
+          : t.description || `Invoke ${t.name} deterministically.`;
       patches.push({
         toolName: t.name,
         issuesDetected: issues,

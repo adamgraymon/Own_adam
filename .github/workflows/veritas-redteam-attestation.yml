@@ -29,8 +29,8 @@ jobs:
       - name: Install dependencies cleanly
         run: npm ci
 
-      - name: Run Core Security, Sandbox, Trust & Red Team 90 Suites
-        run: node --test test/sandbox.test.js test/freeTrustCheck.test.js test/veritasRedTeam90.test.js
+      - name: Run Core Security, Sandbox, Trust, Red Team 90 & Auto-Remediation Suites
+        run: node --test test/sandbox.test.js test/freeTrustCheck.test.js test/veritasRedTeam90.test.js test/autoRemediationBenchmark.test.js
 
       - name: Generate Canonical Privacy-Preserving Red Team 90 Scorecard
         run: npm run benchmark:redteam

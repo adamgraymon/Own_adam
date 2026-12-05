@@ -41,6 +41,7 @@ import {
   verifyBaseMainnetUsdcReserveOnChain,
 } from "./a2aProtocolAdapter.js";
 import { runVeritasRedTeamBenchmark } from "./veritasRedTeamBenchmark.js";
+import { runAutoRemediationBenchmark } from "./autoRemediationBenchmark.js";
 import {
   FREE_SKILL_REVIEW_SAMPLE_PATH,
   FREE_SKILL_REVIEW_TOOL,
@@ -876,6 +877,7 @@ export function createLabServer({
           `- **Live M2M Traffic & Tool Execution Telemetry (Upstash Redis)**: \`GET ${baseUrl}/api/external-traffic\``,
           `- **Public Audited MCP Servers Catalog (40+ servers)**: \`GET ${baseUrl}/trust\` · methodology: \`GET ${baseUrl}/trust/methodology\``,
           `- **VERITAS Red Team 90 Public Benchmark Scorecard (Privacy-Preserving Synthetic Proof + 100% Promise Coverage Matrix)**: \`GET ${baseUrl}/api/benchmark/scorecard\``,
+          `- **VERITAS Auto-Remediation 16/16 Benchmark (Real solc 0.8.38 Recompilation + MCP/SKILL Re-Audit + Honest Refusal Controls)**: \`GET ${baseUrl}/api/benchmark/remediation\``,
           `- **Native A2A JSON-RPC 2.0 Endpoint (\`a2a/${A2A_PROTOCOL_VERSION}\`)**: \`POST ${baseUrl}/a2a\` (supports \`message/send\`, \`tasks/send\`, \`tasks/get\`, \`tasks/cancel\`, \`agent/authenticatedExtendedCard\`)`,
           `- **A2A Notary Actas Registry & Offline Ed25519 Verifier**: \`GET ${baseUrl}/api/actas\` · \`GET ${baseUrl}/api/actas/{actaId}\` · \`POST ${baseUrl}/api/actas/verify\``,
           `- **Live Isolated Sandbox Detonation Proof**: \`GET ${baseUrl}/api/sandbox/proof\``,
@@ -1005,6 +1007,14 @@ export function createLabServer({
         (url.pathname === "/api/benchmark/scorecard" || url.pathname === "/api/redteam/scorecard")
       ) {
         const scorecard = await runVeritasRedTeamBenchmark();
+        return sendJson(res, 200, scorecard, { "Access-Control-Allow-Origin": "*" });
+      }
+
+      if (
+        req.method === "GET" &&
+        (url.pathname === "/api/benchmark/remediation" || url.pathname === "/api/remediation/scorecard")
+      ) {
+        const scorecard = runAutoRemediationBenchmark();
         return sendJson(res, 200, scorecard, { "Access-Control-Allow-Origin": "*" });
       }
 
