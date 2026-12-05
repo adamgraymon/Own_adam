@@ -1529,8 +1529,20 @@ export function createLabServer({
           }
           const totalMcpToolCalls = Object.values(mergedTools).reduce((acc, n) => acc + (Number(n) || 0), 0);
           const notary = ledger.getVeritasNotaryManifest(baseUrl);
-          const certifiedSellers = Number(notary?.totalCertifiedSellers ?? notary?.certifiedSellers?.length ?? 0);
-          const skillsAudited = Number(skillReviewPilot?.totalReviews ?? 0);
+          const certifiedSellers = Number(
+            notary?.summaryCounts?.certifiedSellers ??
+              notary?.certifiedSellerStarRegistry?.length ??
+              0
+          );
+          const auditedMcpCount = Number(
+            notary?.summaryCounts?.auditedMcpServers ??
+              notary?.auditedMcpServersInNotary?.length ??
+              0
+          );
+          const skillsAudited = Math.max(
+            Number(skillReviewPilot?.skillReviews ?? 0),
+            Number(notary?.summaryCounts?.auditedAgentSkills ?? notary?.auditedAgentSkillsInNotary?.length ?? 0)
+          );
           const storageLabel = trafficTotals.storage === "upstash-redis" ? "Upstash Redis (live persistent)" : "In-memory session";
           const ssrMetricsHtml = `<div class="kpi-grid" style="margin:8px 0 4px;" aria-label="Server-Rendered Live Production Telemetry">
             <div class="card" style="background:var(--panel-2);">
@@ -1539,8 +1551,8 @@ export function createLabServer({
               <div class="sub">Source: ${storageLabel} · reconcile at <code>/api/external-traffic</code></div>
             </div>
             <div class="card" style="background:var(--panel-2);">
-              <h3>Certified Sellers in Public Notary</h3>
-              <div class="big" style="color:var(--cyan);">${certifiedSellers}</div>
+              <h3>Certified Sellers &amp; Audited MCPs</h3>
+              <div class="big" style="color:var(--cyan);">${certifiedSellers} <span style="font-size:0.85rem;color:var(--muted);">sellers · ${auditedMcpCount} MCPs</span></div>
               <div class="sub">Verifiable at <code>/notary.json</code> &amp; <code>/api/seal</code></div>
             </div>
             <div class="card" style="background:var(--panel-2);">
