@@ -205,15 +205,18 @@
   </header>
 
   <section aria-label="Public Verification Proofs" class="card" style="margin-bottom:14px;">
-    <h3>VERITAS-8183 (v0.8.4) — Public Security Proofs, Red Team 90 &amp; Sigstore Attestation</h3>
+    <h3>VERITAS-8183 (v0.8.4) — Public Security Proofs, Live Production Telemetry &amp; Sigstore Attestation</h3>
     <p class="sub" style="margin-bottom:10px;">
-      <b>Live Verified Proofs (Dec 1, 2026):</b>
+      <b>Live Verified Proofs (Updated Dec 2026):</b>
       90/90 Privacy-Preserving Synthetic Red Team (100% TPR, 0% FPR, 100% Functional Promise Coverage, 0 Client Data) ·
       Independent GitHub Actions Sigstore OIDC Attestation ·
-      Isolated Worker+VM Detonation Sandbox &amp; Chameleon MCP Honeypot ·
-      VerifyMCP <b>87/100</b> (Top 12% Global) · M8ven <b>Grade B (89/100, 0 CVEs)</b> · Sourcify Base Mainnet <b>#59283147</b>.
+      Isolated Worker+VM + OS Subprocess Sandbox &amp; Chameleon MCP Honeypot ·
+      VerifyMCP <b>87/100</b> (Top 12% Global) · M8ven <b>Grade B (Verified Publisher, 0 CVEs, 25 tools)</b> · Sourcify Base Mainnet <b>#59283147</b>.
     </p>
-    <div class="controls">
+    <!--SSR_LIVE_METRICS-->
+    <div class="controls" style="margin-top:10px;">
+      <a class="btn-link" href="/api/external-traffic" target="_blank">Live Telemetry (JSON)</a>
+      <a class="btn-link" href="/notary.json" target="_blank">Public Notary Registry (JSON)</a>
       <a class="btn-link" href="/api/benchmark/scorecard" target="_blank">Red Team 90 Scorecard (JSON)</a>
       <a class="btn-link" href="/api/sandbox/proof" target="_blank">Live Sandbox Proof</a>
       <a class="btn-link" href="https://github.com/adamgraymon/Own_adam/actions/workflows/veritas-redteam-attestation.yml" target="_blank" rel="noopener">Sigstore CI Attestation</a>
@@ -225,11 +228,12 @@
       <a class="btn-link" href="https://proofmarket-z9dq.onrender.com/" target="_blank" rel="noopener" style="border-color:#10b981;color:#34d399;">ProofMarket (AI Stores &amp; Repo Scanner)</a>
       <a class="btn-link" href="https://proofmarket-z9dq.onrender.com/translate" target="_blank" rel="noopener" style="border-color:#38bdf8;color:#38bdf8;">Cross-AI Translator (6 Runtimes)</a>
       <a class="btn-link" href="https://glama.ai/mcp/connectors/io.github.adamgraymon/trustgate-erc8183-mcp" target="_blank" rel="noopener">Glama MCP Connector</a>
+      <a class="btn-link" href="https://github.com/adamgraymon/Own_adam/issues" target="_blank" rel="noopener">Partnerships &amp; Grants Contact (GitHub)</a>
     </div>
   </section>
 
   <form id="ownerUnlock" method="post" autocomplete="off">
-    <label for="ownerKey">Clave del dueño</label>
+    <label for="ownerKey">Clave del dueño (Local Simulation Console — separate from Public Live Telemetry above)</label>
     <div class="controls">
       <input id="ownerKey" type="password" required autocomplete="off" spellcheck="false" autocapitalize="none" />
       <button id="unlockBtn" type="submit">Desbloquear consola</button>
@@ -240,18 +244,18 @@
   <main id="ownerDashboard" hidden>
   <div class="kpi-grid">
     <div class="card">
-      <h3>Tu Tesorería Pasiva (USDC Neto)</h3>
-      <div class="big" id="netProfit">+0.0000 USDC</div>
-      <div class="kv"><span>Comisiones Brutas (1.5%):</span><b id="grossFees">0.0000</b></div>
-      <div class="kv"><span>Costo Gas + Muestreo IA:</span><b id="opCosts">-0.0000</b></div>
+      <h3>Simulación Local del Dueño (Requiere Autenticación)</h3>
+      <div class="big" id="netProfit">— (locked)</div>
+      <div class="kv"><span>Comisiones Brutas (1.5%):</span><b id="grossFees">—</b></div>
+      <div class="kv"><span>Costo Gas + Muestreo IA:</span><b id="opCosts">—</b></div>
     </div>
 
     <div class="card">
-      <h3>Tráfico de Protocolos Máquina</h3>
-      <div class="kv"><span>Llamadas MCP JSON-RPC:</span><b id="mcpCount" style="color:#a78bfa">0</b></div>
-      <div class="kv"><span>Handshakes HTTP 402:</span><b id="x402Count" style="color:#f59e0b">0</b></div>
-      <div class="kv"><span>Auditorías Completadas:</span><b id="auditCount" style="color:#38bdf8">0</b></div>
-      <div class="kv"><span>Ataques Neutralizados:</span><b id="attackCount" style="color:#ef4444">0</b></div>
+      <h3>Contadores de Sesión Local (Simulación)</h3>
+      <div class="kv"><span>Llamadas MCP JSON-RPC:</span><b id="mcpCount" style="color:#a78bfa">—</b></div>
+      <div class="kv"><span>Handshakes HTTP 402:</span><b id="x402Count" style="color:#f59e0b">—</b></div>
+      <div class="kv"><span>Auditorías Completadas:</span><b id="auditCount" style="color:#38bdf8">—</b></div>
+      <div class="kv"><span>Ataques Neutralizados:</span><b id="attackCount" style="color:#ef4444">—</b></div>
     </div>
 
     <div class="card">

@@ -1504,7 +1504,55 @@ export function createLabServer({
       }
 
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-        const html = await fs.readFile(path.join(PUBLIC_DIR, "index.html"), "utf8");
+        let html = await fs.readFile(path.join(PUBLIC_DIR, "index.html"), "utf8");
+        try {
+          const [trafficTotals, skillReviewPilot] = await Promise.all([
+            trafficCounters.snapshot().catch(() => ({ storage: "memory" })),
+            skillPilotCounters.snapshot().catch(() => ({})),
+          ]);
+          const intelSummary = marketIntelTracker.getSummary(externalTrafficRadar.totalExternalHits, {
+            includeUnlockedRawIdentities: false,
+          });
+          const persistentHits =
+            trafficTotals.storage === "upstash-redis" && typeof trafficTotals.totalExternalHits === "number"
+              ? trafficTotals.totalExternalHits
+              : null;
+          const allTimeHits =
+            persistentHits !== null
+              ? Math.max(intelSummary.allTimeTotalExternalHits, intelSummary.historicalSeedBaselineHits + persistentHits)
+              : intelSummary.allTimeTotalExternalHits;
+          const mergedTools = { ...externalTrafficRadar.byMcpToolCalled };
+          if (trafficTotals.storage === "upstash-redis") {
+            for (const [toolName, count] of Object.entries(trafficTotals.byMcpToolCalled || {})) {
+              mergedTools[toolName] = Math.max(mergedTools[toolName] || 0, Number(count) || 0);
+            }
+          }
+          const totalMcpToolCalls = Object.values(mergedTools).reduce((acc, n) => acc + (Number(n) || 0), 0);
+          const notary = ledger.getVeritasNotaryManifest(baseUrl);
+          const certifiedSellers = Number(notary?.totalCertifiedSellers ?? notary?.certifiedSellers?.length ?? 0);
+          const skillsAudited = Number(skillReviewPilot?.totalReviews ?? 0);
+          const storageLabel = trafficTotals.storage === "upstash-redis" ? "Upstash Redis (live persistent)" : "In-memory session";
+          const ssrMetricsHtml = `<div class="kpi-grid" style="margin:8px 0 4px;" aria-label="Server-Rendered Live Production Telemetry">
+            <div class="card" style="background:var(--panel-2);">
+              <h3>External M2M Requests (All-Time)</h3>
+              <div class="big">${allTimeHits.toLocaleString("en-US")}</div>
+              <div class="sub">Source: ${storageLabel} · reconcile at <code>/api/external-traffic</code></div>
+            </div>
+            <div class="card" style="background:var(--panel-2);">
+              <h3>Certified Sellers in Public Notary</h3>
+              <div class="big" style="color:var(--cyan);">${certifiedSellers}</div>
+              <div class="sub">Verifiable at <code>/notary.json</code> &amp; <code>/api/seal</code></div>
+            </div>
+            <div class="card" style="background:var(--panel-2);">
+              <h3>External MCP Tool Calls &amp; Skill Audits</h3>
+              <div class="big" style="color:var(--purple);">${totalMcpToolCalls.toLocaleString("en-US")} <span style="font-size:0.85rem;color:var(--muted);">MCP · ${skillsAudited} skills</span></div>
+              <div class="sub">Free public audit pilot · Commercial stage: Pre-revenue ($0.00 USDC external paid volume to date)</div>
+            </div>
+          </div>`;
+          html = html.replace("<!--SSR_LIVE_METRICS-->", ssrMetricsHtml);
+        } catch {
+          html = html.replace("<!--SSR_LIVE_METRICS-->", "");
+        }
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         return res.end(html);
       }
