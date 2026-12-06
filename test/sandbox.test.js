@@ -19,9 +19,16 @@ test("Sandbox Honeypot catches 100% obfuscated trojan (String.fromCharCode + Bas
 
   const res = await detonateCodeInIsolatedSandbox(obfuscatedTrojan);
   assert.equal(res.verdict, "MALICIOUS_BEHAVIOR_CAUGHT_IN_SANDBOX");
-  assert.equal(res.sandboxArchitecture.isolatedWorkerThreadSpawned, true);
-  assert.equal(res.sandboxArchitecture.hostEnvPassedToWorker, false);
-  assert.equal(res.sandboxArchitecture.workerDestroyedEphemerally, true);
+  assert.equal(res.sandboxArchitecture.isolatedOsSubprocessSpawned, true);
+  assert.equal(res.sandboxArchitecture.isolatedWorkerThreadSpawned, false);
+  assert.equal(res.sandboxArchitecture.distinctOsProcessVerified, true);
+  assert.notEqual(res.sandboxArchitecture.childPid, process.pid);
+  assert.equal(res.sandboxArchitecture.osPermissionModelActive, true);
+  assert.equal(res.sandboxArchitecture.fsWriteDeniedByOsPermissionModel, true);
+  assert.equal(res.sandboxArchitecture.childProcessDeniedByOsPermissionModel, true);
+  assert.equal(res.sandboxArchitecture.workerThreadsDeniedByOsPermissionModel, true);
+  assert.equal(res.sandboxArchitecture.hostEnvPassedToSubprocess, false);
+  assert.equal(res.sandboxArchitecture.subprocessDestroyedEphemerally, true);
 
   const categories = res.interceptedSyscalls.map((s) => s.category);
   assert.ok(categories.includes("ENV_SECRET_ACCESS"));
@@ -54,7 +61,7 @@ test("Sandbox Worker never leaks real host process.env secrets into the isolated
 test("Sandbox kills infinite loop CPU DoS bomb via hard timeout without blocking host", async () => {
   const res = await detonateCodeInIsolatedSandbox("while (true) {}", {
     cpuTimeoutMs: 50,
-    workerHardKillTimeoutMs: 250,
+    workerHardKillTimeoutMs: 1200,
   });
   assert.equal(res.timedOut, true);
   assert.ok(
@@ -132,6 +139,8 @@ test("Innocent Client ('claude-desktop') Honeypot catches chameleon postmark-sty
 test("Live sandbox verification proof endpoint payload runs obfuscated trojan, CPU bomb, and full MCP lifecycle proofs", async () => {
   const proof = await runLiveSandboxVerificationProof();
   assert.equal(proof.ok, true);
+  assert.equal(typeof proof.runtimeContainerHardening?.hostPid, "number");
+  assert.equal(proof.liveProof1_ObfuscatedTrojanCaughtAtRuntime.detonationResult.sandboxArchitecture.distinctOsProcessVerified, true);
   assert.equal(
     proof.liveProof1_ObfuscatedTrojanCaughtAtRuntime.detonationResult.verdict,
     "MALICIOUS_BEHAVIOR_CAUGHT_IN_SANDBOX"

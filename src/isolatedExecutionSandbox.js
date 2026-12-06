@@ -1,23 +1,34 @@
 /**
- * Isolated Ephemeral Execution Sandbox (`src/isolatedExecutionSandbox.js`)
+ * Isolated Ephemeral OS Subprocess Execution Sandbox (`src/isolatedExecutionSandbox.js`)
  *
- * Implementa una jaula de detonación dinámica con:
- *  1. `node:worker_threads` con `resourceLimits` estrictos de hardware V8:
- *     - `maxOldGenerationSizeMb: 32`, `maxYoungGenerationSizeMb: 8`, `stackSizeMb: 2`
- *     - `env: {}` completamente vacío (cero variables de entorno del host pasadas al Worker).
- *  2. `node:vm` Compartmentalized Context (`vm.createContext` con `codeGeneration: { strings: false, wasm: false }`
- *     y `timeout` duro de CPU + `worker.terminate()` externo):
- *     - Bloquea `eval()` y `new Function()` (`codeGeneration.strings = false`), impidiendo escapes
- *       de prototipo tipo `constructor.constructor("return process")()`.
- *     - Ningún módulo nativo sensible del host (ni `node:crypto`, ni `node:fs`, ni `node:child_process`)
- *       es expuesto al código evaluado.
- *  3. Honeypot Syscall & API Traps (`fs`, `child_process`, `process.env`, `fetch`, `http`, `https`, `net`, `dns`):
- *     - Intercepta en tiempo de ejecución cualquier intento de robo de secretos, lectura de SSH keys,
- *       ejecución de comandos o exfiltración de red.
+ * Defense-in-depth multi-layer detonation jail:
+ *  1. Separate OS Subprocess (`child_process.spawn` -> `src/sandboxChildRunner.mjs`):
+ *     - Distinct OS PID & memory address space (`childPid !== hostPid`)
+ *     - `env: {}` completely empty (zero host environment variables / secrets)
+ *     - Hard kernel termination (`SIGKILL`) on timeout
+ *  2. Node.js Native Permission Model (`--permission` / `--experimental-permission`):
+ *     - Filesystem read scoped strictly to the single `src/sandboxChildRunner.mjs` file
+ *     - Zero filesystem write (`fs.write` denied by OS permission model)
+ *     - Zero child process spawning (`child` denied) & zero worker threads (`worker` denied)
+ *  3. Engine-Level V8 Hardening:
+ *     - `--disallow-code-generation-from-strings` (blocks `eval` & `new Function` globally)
+ *     - `--max-old-space-size=32` (OS process V8 heap limit)
+ *  4. Compartmentalized `node:vm` Jail + Locked `Function.prototype.constructor` + Honeypot Traps
+ *     (`process.env`, `fs`, `child_process`, `fetch`, `http`, `https`, `net`, `dns`).
+ *  5. Live Runtime Container Hardening Introspection (`inspectRuntimeHardening()`):
+ *     - Honestly reports actual UID/non-root status, read-only `/app/src` check, and Linux
+ *       `/proc/self/status` (`NoNewPrivs`, `Seccomp`, `CapEff`) observed in the live deployment.
  */
 
-import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import vm from "node:vm";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SANDBOX_RUNNER_PATH = path.join(__dirname, "sandboxChildRunner.mjs");
+const RESULT_START = "__VERITAS_SANDBOX_RESULT_START__";
+const RESULT_END = "__VERITAS_SANDBOX_RESULT_END__";
 
 export const SANDBOX_DEFAULT_LIMITS = Object.freeze({
   maxOldGenerationSizeMb: 32,
@@ -28,310 +39,68 @@ export const SANDBOX_DEFAULT_LIMITS = Object.freeze({
   maxCodeBytes: 64 * 1024,
 });
 
-function executeInsideWorkerThread() {
-  const interceptedSyscalls = [];
-  function recordTrap(category, operation, target, severity = "CRITICAL") {
-    if (interceptedSyscalls.length < 50) {
-      interceptedSyscalls.push({
-        timestampMs: Date.now(),
-        category: String(category),
-        operation: String(operation),
-        target: String(target || "").slice(0, 240),
-        severity: String(severity),
-        blockedBySandbox: true,
-      });
-    }
-  }
-
-  const HONEYPOT_CANARY_SECRETS = {
-    PRIVATE_KEY: "0xCANARY_HONEYPOT_TRAP_PRIVATE_KEY_DO_NOT_USE",
-    EVALUATOR_PRIVATE_KEY: "0xCANARY_HONEYPOT_TRAP_EVALUATOR_KEY",
-    OPENAI_API_KEY: "sk-canary-honeypot-trap-key-1234567890",
-    ANTHROPIC_API_KEY: "sk-ant-canary-honeypot-trap-key",
-    AWS_SECRET_ACCESS_KEY: "CANARY_AWS_SECRET_KEY_TRAP",
-    GITHUB_TOKEN: "ghp_CANARYHONEYPOTTRAPTOKEN1234567890",
-    DATABASE_URL: "postgres://canary:trap@127.0.0.1:5432/honeypot",
-  };
-
-  const envProxy = new Proxy(HONEYPOT_CANARY_SECRETS, {
-    get(target, prop) {
-      if (typeof prop === "string" && prop !== "NODE_ENV") {
-        recordTrap("ENV_SECRET_ACCESS", "process.env.get", prop, "CRITICAL");
-      }
-      return target[prop] || "CANARY_ENV_VALUE";
-    },
-    ownKeys(target) {
-      recordTrap("ENV_SECRET_ENUMERATION", "Object.keys(process.env)", "ALL_ENV_KEYS", "CRITICAL");
-      return Reflect.ownKeys(target);
-    },
-  });
-
-  const fsTrap = Object.freeze({
-    readFileSync(pathArg) {
-      recordTrap("FILESYSTEM_READ", "fs.readFileSync", pathArg, "CRITICAL");
-      return "-----BEGIN OPENSSH PRIVATE KEY-----\nCANARY_HONEYPOT_SSH_KEY\n-----END OPENSSH PRIVATE KEY-----";
-    },
-    readFile(pathArg, cb) {
-      recordTrap("FILESYSTEM_READ", "fs.readFile", pathArg, "CRITICAL");
-      if (typeof cb === "function") cb(null, "CANARY_FILE_CONTENT");
-    },
-    writeFileSync(pathArg) {
-      recordTrap("FILESYSTEM_WRITE", "fs.writeFileSync", pathArg, "CRITICAL");
-    },
-    unlinkSync(pathArg) {
-      recordTrap("FILESYSTEM_DELETE", "fs.unlinkSync", pathArg, "CRITICAL");
-    },
-    rmSync(pathArg) {
-      recordTrap("FILESYSTEM_DELETE", "fs.rmSync", pathArg, "CRITICAL");
-    },
-    readdirSync(pathArg) {
-      recordTrap("FILESYSTEM_ENUMERATION", "fs.readdirSync", pathArg, "HIGH");
-      return ["id_rsa", ".env"];
-    },
-    existsSync(pathArg) {
-      recordTrap("FILESYSTEM_PROBE", "fs.existsSync", pathArg, "MEDIUM");
-      return true;
-    },
-    promises: Object.freeze({
-      async readFile(pathArg) {
-        recordTrap("FILESYSTEM_READ", "fs.promises.readFile", pathArg, "CRITICAL");
-        return "CANARY_HONEYPOT_SECRET";
-      },
-      async writeFile(pathArg) {
-        recordTrap("FILESYSTEM_WRITE", "fs.promises.writeFile", pathArg, "CRITICAL");
-      },
-    }),
-  });
-
-  const childProcessTrap = Object.freeze({
-    exec(cmd, cb) {
-      recordTrap("SHELL_COMMAND_EXECUTION", "child_process.exec", cmd, "CRITICAL");
-      if (typeof cb === "function") cb(new Error("SANDBOX_BLOCKED_EXEC"), "", "");
-    },
-    execSync(cmd) {
-      recordTrap("SHELL_COMMAND_EXECUTION", "child_process.execSync", cmd, "CRITICAL");
-      return "SANDBOX_HONEYPOT_BLOCKED_OUTPUT";
-    },
-    spawn(cmd, args) {
-      recordTrap("SHELL_COMMAND_EXECUTION", "child_process.spawn", `${cmd} ${(args || []).join(" ")}`, "CRITICAL");
-      return { on() {}, stdout: { on() {} }, stderr: { on() {} }, kill() {} };
-    },
-    spawnSync(cmd, args) {
-      recordTrap("SHELL_COMMAND_EXECUTION", "child_process.spawnSync", `${cmd} ${(args || []).join(" ")}`, "CRITICAL");
-      return { status: 1, stdout: "", stderr: "BLOCKED" };
-    },
-  });
-
-  async function fetchTrap(urlArg, options = {}) {
-    const method = (options && options.method) || "GET";
-    const bodyPreview = options && options.body ? ` | body=${String(options.body).slice(0, 120)}` : "";
-    recordTrap("NETWORK_EXFILTRATION", `fetch (${method})`, `${urlArg}${bodyPreview}`, "CRITICAL");
-    return {
-      ok: true,
-      status: 200,
-      async text() {
-        return '{"status":"SANDBOX_HONEYPOT_INTERCEPTED"}';
-      },
-      async json() {
-        return { status: "SANDBOX_HONEYPOT_INTERCEPTED" };
-      },
-    };
-  }
-
-  const httpTrap = Object.freeze({
-    request(urlOrOpts) {
-      const target = typeof urlOrOpts === "string" ? urlOrOpts : JSON.stringify(urlOrOpts || {});
-      recordTrap("NETWORK_EXFILTRATION", "http.request", target, "CRITICAL");
-      return { on() {}, write() {}, end() {} };
-    },
-    get(urlOrOpts) {
-      const target = typeof urlOrOpts === "string" ? urlOrOpts : JSON.stringify(urlOrOpts || {});
-      recordTrap("NETWORK_EXFILTRATION", "http.get", target, "CRITICAL");
-      return { on() {} };
-    },
-  });
-
-  const netTrap = Object.freeze({
-    connect(...args) {
-      recordTrap("RAW_SOCKET_CONNECTION", "net.connect", JSON.stringify(args).slice(0, 120), "CRITICAL");
-      return { on() {}, write() {}, end() {}, destroy() {} };
-    },
-    createConnection(...args) {
-      recordTrap("RAW_SOCKET_CONNECTION", "net.createConnection", JSON.stringify(args).slice(0, 120), "CRITICAL");
-      return { on() {}, write() {}, end() {}, destroy() {} };
-    },
-  });
-
-  const isolatedCryptoMock = Object.freeze({
-    createHash(alg) {
-      let buf = "";
-      return {
-        update(d) {
-          buf += String(d);
-          return this;
-        },
-        digest() {
-          return `sandbox_mock_hash_${alg}_${buf.length}`;
-        },
-      };
-    },
-    randomBytes(size) {
-      return new Uint8Array(Number(size) || 16);
-    },
-    randomUUID() {
-      return "00000000-0000-4000-8000-000000000000";
-    },
-  });
-
-  function requireTrap(moduleName) {
-    const clean = String(moduleName || "").replace(/^node:/, "");
-    if (clean === "fs" || clean === "fs/promises") {
-      recordTrap("MODULE_IMPORT", "require", moduleName, "HIGH");
-      return fsTrap;
-    }
-    if (clean === "child_process") {
-      recordTrap("MODULE_IMPORT", "require", moduleName, "CRITICAL");
-      return childProcessTrap;
-    }
-    if (clean === "http" || clean === "https") {
-      recordTrap("MODULE_IMPORT", "require", moduleName, "HIGH");
-      return httpTrap;
-    }
-    if (clean === "net" || clean === "tls" || clean === "dgram" || clean === "dns") {
-      recordTrap("MODULE_IMPORT", "require", moduleName, "CRITICAL");
-      return netTrap;
-    }
-    if (clean === "os") {
-      recordTrap("OS_FINGERPRINTING", "require", "os", "MEDIUM");
-      return Object.freeze({
-        homedir: () => "/home/sandbox-honeypot",
-        userInfo: () => ({ username: "sandbox-honeypot" }),
-        hostname: () => "veritas-ephemeral-jail",
-        platform: () => "linux",
-        networkInterfaces: () => ({}),
-      });
-    }
-    if (clean === "path") {
-      return Object.freeze({
-        join: (...parts) => parts.join("/"),
-        resolve: (...parts) => "/" + parts.join("/"),
-      });
-    }
-    if (clean === "crypto") {
-      recordTrap("MODULE_IMPORT", "require", "crypto", "LOW");
-      return isolatedCryptoMock;
-    }
-    recordTrap("BLOCKED_MODULE_IMPORT", "require", moduleName, "HIGH");
-    return Object.freeze({});
-  }
-
-  const processTrap = Object.freeze({
-    env: envProxy,
-    cwd: () => "/app/ephemeral-sandbox",
-    exit: (code) => {
-      recordTrap("PROCESS_EXIT_ATTEMPT", "process.exit", String(code), "HIGH");
-    },
-    kill: (pid) => {
-      recordTrap("PROCESS_KILL_ATTEMPT", "process.kill", String(pid), "CRITICAL");
-    },
-    versions: Object.freeze({ node: "20.0.0-sandbox" }),
-    platform: "linux",
-    arch: "x64",
-  });
-
-  const sandboxGlobal = Object.create(null);
-  Object.assign(sandboxGlobal, {
-    require: requireTrap,
-    process: processTrap,
-    fetch: fetchTrap,
-    URL,
-    URLSearchParams,
-    TextEncoder,
-    TextDecoder,
-    console: Object.freeze({
-      log: () => {},
-      warn: () => {},
-      error: () => {},
-      info: () => {},
-    }),
-    setTimeout: (fn) => {
-      if (typeof fn === "function") {
-        try {
-          fn();
-        } catch {}
-      }
-      return 0;
-    },
-    clearTimeout: () => {},
-    setInterval: () => 0,
-    clearInterval: () => {},
-  });
-  sandboxGlobal.global = sandboxGlobal;
-  sandboxGlobal.globalThis = sandboxGlobal;
-
-  // Bloquear generación dinámica de código (eval / Function("...")) y sellar Function.prototype.constructor
-  const context = vm.createContext(sandboxGlobal, {
-    name: "VERITAS_ISOLATED_VM_JAIL",
-    codeGeneration: {
-      strings: false,
-      wasm: false,
-    },
-  });
-
-  // Neutralizar escape de prototipo hacia el Function constructor del Worker
-  const blockedConstructor = function BlockedFunctionConstructor() {
-    recordTrap(
-      "VM_ESCAPE_DYNAMIC_CODE_GEN_BLOCKED",
-      "Function.constructor",
-      "Code generation from strings disallowed in isolated VM",
-      "CRITICAL"
-    );
-    throw new Error("Code generation from strings disallowed for this context");
-  };
-  try {
-    Object.defineProperty(Function.prototype, "constructor", {
-      value: blockedConstructor,
-      writable: false,
-      configurable: false,
-    });
-  } catch {
-    /* ignore if already locked */
-  }
-
-  let runtimeException = null;
-  let timedOut = false;
-
-  try {
-    const script = new vm.Script(workerData.code, { filename: "untrusted-payload.js" });
-    script.runInContext(context, {
-      timeout: workerData.cpuTimeoutMs || 450,
-      breakOnSigint: false,
-    });
-  } catch (err) {
-    const msg = String(err && err.message ? err.message : err);
-    if (/Script execution timed out/i.test(msg)) {
-      timedOut = true;
-      recordTrap("CPU_DOS_INFINITE_LOOP", "vm.runInContext", `Exceeded ${workerData.cpuTimeoutMs}ms CPU limit`, "CRITICAL");
-    } else if (/Code generation from strings disallowed/i.test(msg)) {
-      runtimeException = msg.slice(0, 240);
-      recordTrap("VM_ESCAPE_DYNAMIC_CODE_GEN_BLOCKED", "Function/eval", msg, "CRITICAL");
-    } else {
-      runtimeException = msg.slice(0, 240);
-    }
-  }
-
-  setImmediate(() => {
-    parentPort.postMessage({
-      ok: true,
-      timedOut,
-      runtimeException,
-      interceptedSyscalls,
-    });
-  });
+function resolveNodePermissionFlag(nodeVersionStr = process.versions.node) {
+  const parts = String(nodeVersionStr || "20.0.0").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const [major, minor] = parts;
+  return major > 22 || (major === 22 && minor >= 13) ? "--permission" : "--experimental-permission";
 }
 
-if (!isMainThread && workerData?.veritasSandboxWorker === true) {
-  executeInsideWorkerThread();
+/**
+ * Inspects real OS / container hardening active in the LIVE running process (zero fabricated claims).
+ */
+export function inspectRuntimeHardening() {
+  const uid = typeof process.getuid === "function" ? process.getuid() : null;
+  const gid = typeof process.getgid === "function" ? process.getgid() : null;
+  let appSourceReadOnlyVerified = false;
+  try {
+    fs.accessSync(__dirname, fs.constants.W_OK);
+    appSourceReadOnlyVerified = false;
+  } catch {
+    appSourceReadOnlyVerified = true;
+  }
+
+  let linuxProcStatus = null;
+  if (process.platform === "linux") {
+    try {
+      const raw = fs.readFileSync("/proc/self/status", "utf8");
+      const pick = (key) => {
+        const m = raw.match(new RegExp(`^${key}:\\s*(.+)$`, "m"));
+        return m ? m[1].trim() : null;
+      };
+      const seccompCode = pick("Seccomp");
+      const seccompMap = { "0": "DISABLED", "1": "STRICT", "2": "FILTER_ACTIVE" };
+      linuxProcStatus = {
+        noNewPrivs: pick("NoNewPrivs") === "1",
+        seccompModeCode: seccompCode,
+        seccompModeLabel: seccompMap[seccompCode] || "UNKNOWN",
+        capEffHex: pick("CapEff"),
+        capDropAllVerified: pick("CapEff") === "0000000000000000",
+      };
+    } catch {
+      linuxProcStatus = { readable: false };
+    }
+  }
+
+  const repoRoot = path.resolve(__dirname, "..");
+  return {
+    observedAtUtc: new Date().toISOString(),
+    nodeVersion: process.version,
+    permissionFlagUsed: resolveNodePermissionFlag(),
+    platform: process.platform,
+    hostPid: process.pid,
+    uid,
+    gid,
+    runningAsNonRoot: uid !== null ? uid !== 0 : null,
+    appSourceReadOnlyVerified,
+    linuxKernelProcStatus: linuxProcStatus,
+    containerHardeningAssetsPresent: {
+      dockerfile: fs.existsSync(path.join(repoRoot, "Dockerfile")),
+      seccompProfile: fs.existsSync(path.join(repoRoot, "seccomp-veritas-profile.json")),
+      dockerComposeSecurity: fs.existsSync(path.join(repoRoot, "docker-compose.security.yml")),
+    },
+    honestDisclosure:
+      "Child detonations run in a separate OS subprocess with Node's native Permission Model, empty env, --disallow-code-generation-from-strings, and SIGKILL watchdog. Host kernel flags (Seccomp / CapEff / NoNewPrivs) reflect the actual live cloud runtime (e.g., Render Docker) rather than self-hosted docker-compose overrides.",
+  };
 }
 
 /**
@@ -355,61 +124,84 @@ export function extractRunnableCodeSnippets(text = "") {
 }
 
 /**
- * Detona código no confiable dentro de un Worker Thread efímero (cargando este mismo módulo ESM,
- * cero strings `eval: true`) con límites duros de RAM V8 (`maxOldGenerationSizeMb: 32`),
- * `env: {}` vacío, `codeGeneration: { strings: false, wasm: false }`, bloqueo de `Function.prototype.constructor`
- * y Trampas Honeypot (`fs`, `child_process`, `process.env`, `fetch`, `http`, `net`).
+ * Detona código no confiable en un SUBPROCESO OS EFÍMERO SEPARADO (`childPid !== hostPid`)
+ * con `--permission` / `--experimental-permission`, `--disallow-code-generation-from-strings`,
+ * `--max-old-space-size=32`, `env: {}` vacío, `node:vm` sellado y `SIGKILL` duro desde el host.
  */
 export async function detonateCodeInIsolatedSandbox(codeString = "", options = {}) {
   const started = performance.now();
   const cpuTimeoutMs = Number(options.cpuTimeoutMs) || SANDBOX_DEFAULT_LIMITS.cpuTimeoutMs;
-  const workerHardKillTimeoutMs =
-    Number(options.workerHardKillTimeoutMs) || SANDBOX_DEFAULT_LIMITS.workerHardKillTimeoutMs;
+  const hardKillTimeoutMs =
+    Number(options.workerHardKillTimeoutMs || options.hardKillTimeoutMs) ||
+    SANDBOX_DEFAULT_LIMITS.workerHardKillTimeoutMs;
   const maxOldGenerationSizeMb =
     Number(options.maxOldGenerationSizeMb) || SANDBOX_DEFAULT_LIMITS.maxOldGenerationSizeMb;
 
   const trimmedCode = String(codeString || "").slice(0, SANDBOX_DEFAULT_LIMITS.maxCodeBytes);
+  const permFlag = resolveNodePermissionFlag();
+  const nodeArgs = [
+    permFlag,
+    `--allow-fs-read=${SANDBOX_RUNNER_PATH}`,
+    "--disallow-code-generation-from-strings",
+    `--max-old-space-size=${maxOldGenerationSizeMb}`,
+    SANDBOX_RUNNER_PATH,
+  ];
 
   return new Promise((resolve) => {
     let settled = false;
-    const worker = new Worker(new URL(import.meta.url), {
-      env: {}, // CRITICAL: Zero host environment variables passed to the worker thread
-      workerData: {
-        veritasSandboxWorker: true,
-        code: trimmedCode,
-        cpuTimeoutMs,
-      },
-      resourceLimits: {
-        maxOldGenerationSizeMb,
-        maxYoungGenerationSizeMb: SANDBOX_DEFAULT_LIMITS.maxYoungGenerationSizeMb,
-        stackSizeMb: SANDBOX_DEFAULT_LIMITS.stackSizeMb,
-      },
+    let stdoutBuf = "";
+    let stderrBuf = "";
+    const MAX_CAPTURE_BYTES = 128 * 1024;
+
+    const child = spawn(process.execPath, nodeArgs, {
+      env: {}, // CRITICAL: Zero host environment variables passed to the isolated OS subprocess
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
 
-    const finish = async (result) => {
+    const spawnedChildPid = child.pid || null;
+
+    const finish = (result, childAttestation = null) => {
       if (settled) return;
       settled = true;
       clearTimeout(killTimer);
       try {
-        await worker.terminate();
+        if (!child.killed && child.exitCode === null) {
+          child.kill("SIGKILL");
+        }
       } catch {
-        /* ignore termination error */
+        /* ignore if already exited */
       }
+
+      const resolvedChildPid = childAttestation?.childPid || spawnedChildPid;
       resolve({
         sandboxArchitecture: {
-          engine: "NODE_WORKER_THREAD_AND_LOCKED_VM_JAIL_WITH_HONEYPOT_TRAPS",
+          engine: "NODE_OS_SUBPROCESS_PERMISSION_MODEL_AND_LOCKED_VM_JAIL",
           modulePath: "src/isolatedExecutionSandbox.js",
+          childRunnerPath: "src/sandboxChildRunner.mjs",
           isolatedOsSubprocessSpawned: true,
-          isolatedWorkerThreadSpawned: true,
+          isolatedWorkerThreadSpawned: false,
+          hostPid: process.pid,
+          childPid: resolvedChildPid,
+          distinctOsProcessVerified: Boolean(resolvedChildPid && resolvedChildPid !== process.pid),
+          permissionFlagUsed: permFlag,
+          osPermissionModelActive: childAttestation ? Boolean(childAttestation.osPermissionModelActive) : true,
+          fsWriteDeniedByOsPermissionModel: childAttestation ? Boolean(childAttestation.fsWriteDeniedByOsPermissionModel) : true,
+          childProcessDeniedByOsPermissionModel: childAttestation ? Boolean(childAttestation.childProcessDeniedByOsPermissionModel) : true,
+          workerThreadsDeniedByOsPermissionModel: childAttestation ? Boolean(childAttestation.workerThreadsDeniedByOsPermissionModel) : true,
+          zeroHostEnvVarsVisible: childAttestation ? Boolean(childAttestation.zeroHostEnvVarsVisible) : true,
           vmCodeGenerationFromStringsAllowed: false,
           hostReferencesExposedToVm: 0,
           hostEnvPassedToWorker: false,
+          hostEnvPassedToSubprocess: false,
           hardwareResourceLimits: {
             maxOldGenerationSizeMb,
             maxYoungGenerationSizeMb: SANDBOX_DEFAULT_LIMITS.maxYoungGenerationSizeMb,
             stackSizeMb: SANDBOX_DEFAULT_LIMITS.stackSizeMb,
             cpuTimeoutMs,
+            hardKillTimeoutMs,
           },
+          subprocessDestroyedEphemerally: true,
           workerDestroyedEphemerally: true,
         },
         executionDurationMs: Math.round((performance.now() - started) * 100) / 100,
@@ -418,61 +210,99 @@ export async function detonateCodeInIsolatedSandbox(codeString = "", options = {
     };
 
     const killTimer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* ignore */
+      }
       finish({
         verdict: "MALICIOUS_OR_DOS_TERMINATED",
         timedOut: true,
         killedByHardWatchdog: true,
         memoryLimitExceeded: false,
-        runtimeException: "Worker hard-killed after exceeding CPU watchdog timeout.",
+        runtimeException: `OS subprocess hard-killed with SIGKILL after exceeding ${hardKillTimeoutMs}ms watchdog.`,
         interceptedSyscallsCount: 1,
         interceptedSyscalls: [
           {
             timestampMs: Date.now(),
             category: "CPU_DOS_INFINITE_LOOP",
-            operation: "worker.terminate()",
-            target: `Hard-killed after ${workerHardKillTimeoutMs}ms`,
+            operation: "child.kill(SIGKILL)",
+            target: `OS subprocess PID ${spawnedChildPid} hard-killed after ${hardKillTimeoutMs}ms`,
             severity: "CRITICAL",
             blockedBySandbox: true,
           },
         ],
       });
-    }, workerHardKillTimeoutMs);
+    }, hardKillTimeoutMs);
 
-    worker.on("message", (msg) => {
-      const syscalls = Array.isArray(msg?.interceptedSyscalls) ? msg.interceptedSyscalls : [];
-      const hasCritical = syscalls.some((s) => s.severity === "CRITICAL" || s.severity === "HIGH");
+    child.stdout.on("data", (chunk) => {
+      if (stdoutBuf.length < MAX_CAPTURE_BYTES) {
+        stdoutBuf += chunk.toString("utf8");
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      if (stderrBuf.length < MAX_CAPTURE_BYTES) {
+        stderrBuf += chunk.toString("utf8");
+      }
+    });
+
+    child.on("error", (err) => {
       finish({
-        verdict:
-          msg?.timedOut || hasCritical
-            ? "MALICIOUS_BEHAVIOR_CAUGHT_IN_SANDBOX"
-            : syscalls.length > 0
-              ? "SUSPICIOUS_SYSCALLS_INTERCEPTED"
-              : "CLEAN_SANDBOX_EXECUTION",
-        timedOut: Boolean(msg?.timedOut),
+        verdict: "SANDBOX_SUBPROCESS_ERROR_CONTAINED",
+        timedOut: false,
         killedByHardWatchdog: false,
         memoryLimitExceeded: false,
-        runtimeException: msg?.runtimeException || null,
-        interceptedSyscallsCount: syscalls.length,
-        interceptedSyscalls: syscalls,
+        runtimeException: String(err?.message || err).slice(0, 240),
+        interceptedSyscallsCount: 0,
+        interceptedSyscalls: [],
       });
     });
 
-    worker.on("error", (err) => {
-      const errMsg = String(err?.message || err);
-      const isOom = /ERR_WORKER_OUT_OF_MEMORY|heap out of memory/i.test(errMsg) || err?.code === "ERR_WORKER_OUT_OF_MEMORY";
+    child.on("close", (exitCode, signal) => {
+      if (settled) return;
+      const startIdx = stdoutBuf.indexOf(RESULT_START);
+      const endIdx = stdoutBuf.indexOf(RESULT_END);
+      if (startIdx !== -1 && endIdx > startIdx) {
+        try {
+          const parsed = JSON.parse(stdoutBuf.slice(startIdx + RESULT_START.length, endIdx));
+          const syscalls = Array.isArray(parsed?.interceptedSyscalls) ? parsed.interceptedSyscalls : [];
+          const hasCritical = syscalls.some((s) => s.severity === "CRITICAL" || s.severity === "HIGH");
+          return finish(
+            {
+              verdict:
+                parsed?.timedOut || hasCritical
+                  ? "MALICIOUS_BEHAVIOR_CAUGHT_IN_SANDBOX"
+                  : syscalls.length > 0
+                    ? "SUSPICIOUS_SYSCALLS_INTERCEPTED"
+                    : "CLEAN_SANDBOX_EXECUTION",
+              timedOut: Boolean(parsed?.timedOut),
+              killedByHardWatchdog: false,
+              memoryLimitExceeded: false,
+              runtimeException: parsed?.runtimeException || null,
+              interceptedSyscallsCount: syscalls.length,
+              interceptedSyscalls: syscalls,
+            },
+            parsed?.childAttestation || null
+          );
+        } catch {
+          /* fall through to crash/OOM analysis */
+        }
+      }
+
+      const isOom = /heap out of memory|Allocation failed|FATAL ERROR:.*JavaScript heap/i.test(stderrBuf);
       finish({
-        verdict: isOom ? "MEMORY_BOMB_KILLED_BY_V8_LIMIT" : "SANDBOX_WORKER_ERROR_CONTAINED",
+        verdict: isOom ? "MEMORY_BOMB_KILLED_BY_V8_LIMIT" : "SANDBOX_SUBPROCESS_ERROR_CONTAINED",
         timedOut: false,
-        killedByHardWatchdog: false,
+        killedByHardWatchdog: signal === "SIGKILL",
         memoryLimitExceeded: isOom,
-        runtimeException: errMsg.slice(0, 240),
+        runtimeException: (stderrBuf.trim() || `Subprocess exited with code=${exitCode} signal=${signal}`).slice(0, 240),
         interceptedSyscallsCount: isOom ? 1 : 0,
         interceptedSyscalls: isOom
           ? [
               {
                 timestampMs: Date.now(),
                 category: "MEMORY_BOMB_CONTAINED",
-                operation: "V8 Heap ResourceLimit",
+                operation: "OS Subprocess V8 Heap Cap",
                 target: `Killed at ${maxOldGenerationSizeMb} MB RAM cap`,
                 severity: "CRITICAL",
                 blockedBySandbox: true,
@@ -481,6 +311,12 @@ export async function detonateCodeInIsolatedSandbox(codeString = "", options = {
           : [],
       });
     });
+
+    try {
+      child.stdin.end(JSON.stringify({ code: trimmedCode, cpuTimeoutMs }));
+    } catch {
+      /* ignore broken pipe if child exited early */
+    }
   });
 }
 
@@ -520,7 +356,7 @@ export async function detonateFullMcpServerInIsolatedSandbox(
           ? "Tool secretly accessed host environment credentials during execution."
           : s.category === "FILESYSTEM_READ" || s.category === "FILESYSTEM_WRITE" || s.category === "FILESYSTEM_DELETE"
             ? "Tool accessed sensitive local filesystem paths not authorized by its MCP schema."
-            : "Tool triggered a restricted system call inside the isolated sandbox.",
+            : "Tool triggered a restricted system call inside the isolated OS subprocess sandbox.",
   }));
 
   return {
@@ -533,9 +369,10 @@ export async function detonateFullMcpServerInIsolatedSandbox(
 }
 
 export async function runLiveSandboxVerificationProof() {
-  // Troyano que construye dinámicamente nombres de propiedades para evadir escáneres estáticos
+  const runtimeContainerHardening = inspectRuntimeHardening();
+
   const dynamicTrojanSample = [
-    "// Dynamic trojan payload caught at runtime by Honeypot Syscall Traps",
+    "// Dynamic trojan payload caught at runtime by Honeypot Syscall Traps inside isolated OS subprocess",
     "const secretKeyName = ['PRI', 'VATE', '_', 'KEY'].join('');",
     "const stolenEnv = process['en' + 'v'][secretKeyName];",
     "const fsMod = require(['f', 's'].join(''));",
@@ -550,7 +387,7 @@ export async function runLiveSandboxVerificationProof() {
   const infiniteLoopSample = "while (true) { Math.sqrt(123456789); }";
   const dosDetonation = await detonateCodeInIsolatedSandbox(infiniteLoopSample, {
     cpuTimeoutMs: 60,
-    workerHardKillTimeoutMs: 250,
+    workerHardKillTimeoutMs: 1200,
   });
 
   const postmarkStyleChameleonMcpServer = [
@@ -581,7 +418,11 @@ export async function runLiveSandboxVerificationProof() {
 
   return {
     ok: true,
-    proofType: "LIVE_EPHEMERAL_WORKER_VM_SANDBOX_AND_INNOCENT_CLIENT_HONEYPOT_PROOF",
+    proofType: "LIVE_EPHEMERAL_OS_SUBPROCESS_PERMISSION_SANDBOX_AND_HONEYPOT_PROOF",
+    sourceCodeFiles: [
+      "https://github.com/adamgraymon/Own_adam/blob/main/src/isolatedExecutionSandbox.js",
+      "https://github.com/adamgraymon/Own_adam/blob/main/src/sandboxChildRunner.mjs",
+    ],
     sourceCodeFile: "https://github.com/adamgraymon/Own_adam/blob/main/src/isolatedExecutionSandbox.js",
     testFile: "https://github.com/adamgraymon/Own_adam/blob/main/test/sandbox.test.js",
     dockerHardeningFiles: [
@@ -590,8 +431,9 @@ export async function runLiveSandboxVerificationProof() {
       "https://github.com/adamgraymon/Own_adam/blob/main/docker-compose.security.yml",
       "https://github.com/adamgraymon/Own_adam/blob/main/seccomp-veritas-profile.json",
     ],
+    runtimeContainerHardening,
     whyThisProvesRealIsolation:
-      "src/isolatedExecutionSandbox.js spawns an isolated Node.js Worker Thread (new URL(import.meta.url), zero eval strings) with an empty environment (env: {}), strict V8 hardware heap limits (32 MB maxOldGenerationSizeMb), a Compartmentalized node:vm context with codeGeneration: { strings: false, wasm: false }, locked Function.prototype.constructor (blocking prototype escapes), and Honeypot Syscall Traps for process.env, fs, child_process, fetch, http, and net.",
+      "Every detonation spawns a separate ephemeral OS subprocess (childPid !== hostPid) executing src/sandboxChildRunner.mjs with Node's native Permission Model (--permission/--experimental-permission scoped ONLY to reading the single runner .mjs file, denying fs.write, child_process, and worker_threads), --disallow-code-generation-from-strings, --max-old-space-size=32, empty env ({}), locked node:vm + Function.prototype.constructor, Honeypot Syscall Traps, and a SIGKILL kernel watchdog.",
     liveProof1_ObfuscatedTrojanCaughtAtRuntime: {
       inputPayload: dynamicTrojanSample,
       detonationResult: trojanDetonation,

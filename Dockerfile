@@ -8,7 +8,7 @@ FROM node:20-alpine
 LABEL org.opencontainers.image.title="TrustGate / VERITAS-8183 MCP Security Auditor & Notary" \
       org.opencontainers.image.version="0.8.4" \
       org.opencontainers.image.source="https://github.com/adamgraymon/Own_adam" \
-      io.veritas8183.security.sandbox="node-worker-threads-vm-honeypot" \
+      io.veritas8183.security.sandbox="node-os-subprocess-permission-model-vm-honeypot" \
       io.veritas8183.security.capabilities="cap-drop-all" \
       io.veritas8183.security.seccomp="seccomp-veritas-profile.json" \
       io.veritas8183.security.rootfs="read-only-app-tree"
