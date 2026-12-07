@@ -830,8 +830,10 @@ function buildAutoCertifiedLiveMcpStores(ledger) {
       host === "93.184.216.34" ||
       host.endsWith(".invalid") ||
       host.endsWith(".example") ||
-      host.endsWith("example.org") ||
-      host.endsWith("example.com") ||
+      host === "example.org" ||
+      host.endsWith(".example.org") ||
+      host === "example.com" ||
+      host.endsWith(".example.com") ||
       host === "self.org" ||
       host === "inj.org" ||
       /^t0\.\d+\.org$/.test(host)
