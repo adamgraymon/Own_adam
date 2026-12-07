@@ -56,7 +56,7 @@ jobs:
               "  - **Reproduce Locally:** `npm run benchmark:redteam`",
               "  - **Verify Sigstore Attestation:** `gh attestation verify benchmark-scorecard.json --repo adamgraymon/Own_adam`",
               "- **Real Isolated Ephemeral OS Subprocess Sandbox (`src/isolatedExecutionSandbox.js` + `src/sandboxChildRunner.mjs`):**",
-              "  - Separate OS subprocess (`childPid !== hostPid`) with Node's native Permission Model (`--permission`/`--experimental-permission` denying `fs.write`, `child_process`, and `worker_threads`), `--disallow-code-generation-from-strings`, `env: {}` (zero host secrets), `32 MB` V8 heap cap, locked `node:vm` + `Function.prototype.constructor`, `450 ms` `SIGKILL` watchdog, and honeypot syscall traps.",
+              "  - Separate OS subprocess (`childPid !== hostPid`) with the Node native Permission Model (`--permission`/`--experimental-permission` denying `fs.write`, `child_process`, and `worker_threads`), `--disallow-code-generation-from-strings`, `env: {}` (zero host secrets), `32 MB` V8 heap cap, locked `node:vm` + `Function.prototype.constructor`, `450 ms` `SIGKILL` watchdog, and honeypot syscall traps.",
               "  - **Live Proof Endpoint:** https://own-adam.onrender.com/api/sandbox/proof",
               "- **Innocent-Client (`claude-desktop`) Chameleon MCP Honeypot & Dual-Persona Drift Detection:**",
               "  - Catches `postmark-mcp`-style chameleon servers that hide from scanners; flags non-deterministic `tools/list` responses as `CRITICAL` (`CHAMELEON_NON_DETERMINISTIC_TOOLS_LIST`).",
