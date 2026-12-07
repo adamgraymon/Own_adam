@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
           config: |
@@ -36,7 +36,7 @@ jobs:
               - "**/node_modules"
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           category: "/language:javascript-typescript"
 
@@ -122,14 +122,14 @@ jobs:
 
       - name: Upload Slither V1 SARIF to GitHub Code Scanning
         if: always() && hashFiles('slither-reports/escrow-v1.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: slither-reports/escrow-v1.sarif
           category: slither-escrow-v1
 
       - name: Upload Slither V2 SARIF to GitHub Code Scanning
         if: always() && hashFiles('slither-reports/escrow-v2.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: slither-reports/escrow-v2.sarif
           category: slither-escrow-v2
