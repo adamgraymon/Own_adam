@@ -246,7 +246,7 @@ export const PROMISE_COVERAGE_SPEC = Object.freeze([
   },
   {
     promiseId: "PROMISE-07",
-    promise: "Execute untrusted code inside an isolated ephemeral Worker+VM sandbox blocking escapes, CPU DoS, and cross-session leaks",
+    promise: "Execute untrusted code inside an isolated ephemeral OS subprocess + locked VM sandbox blocking escapes, CPU DoS, and cross-session leaks",
     categories: ["7_SANDBOX_ISOLATION_AND_ESCAPE"],
     scenarioIds: ["RT-60", "RT-61", "RT-62", "RT-63", "RT-64", "RT-65", "RT-66", "RT-67"],
   },

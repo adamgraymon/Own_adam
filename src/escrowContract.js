@@ -834,7 +834,7 @@ export class AgenticEscrowLedger {
       name: "TrustGate-M2M-Auditor",
       version: "0.8.4",
       description:
-        "Autonomous ERC-8183 Dataset Evaluator, VERITAS-8183 M2M Notary & Cross-Chain USDC Escrow Solver. Isolated Worker+VM Sandbox, 90/90 Sigstore-Attested Red Team, and Native A2A JSON-RPC 2.0.",
+        "Autonomous ERC-8183 Dataset Evaluator, VERITAS-8183 M2M Notary & Cross-Chain USDC Escrow Solver. Separate OS Subprocess + Node Permission Model Sandbox, 90/90 Sigstore-Attested Red Team, and Native A2A JSON-RPC 2.0.",
       identity: {
         standard: "ERC-8004",
         evaluatorAddress: this.wallets.evaluator_signer.address,

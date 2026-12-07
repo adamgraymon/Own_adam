@@ -1089,10 +1089,11 @@ export function inspectVeritas8183QuickPanorama({
       zeroExecutionFiveLayerRamSandbox: {
         policyUrl: "https://own-adam.onrender.com/SECURITY.md",
         sandboxSourceCodeFile: "https://github.com/adamgraymon/Own_adam/blob/main/src/isolatedExecutionSandbox.js",
+        sandboxChildRunnerFile: "https://github.com/adamgraymon/Own_adam/blob/main/src/sandboxChildRunner.mjs",
         sandboxUnitTestsFile: "https://github.com/adamgraymon/Own_adam/blob/main/test/sandbox.test.js",
         liveInteractiveSandboxProofUrl: "https://own-adam.onrender.com/api/sandbox/proof",
-        ephemeralWorkerAndVmJail:
-          "Spawns an isolated node:worker_threads Worker with env: {} (zero host secrets), V8 hardware heap cap (32 MB maxOldGenerationSizeMb), compartmentalized node:vm context with 450 ms CPU watchdog + worker.terminate(), and Runtime Honeypot Syscall Traps (process.env, fs, child_process, fetch, http, net) that catch even 100% obfuscated trojans (String.fromCharCode / Base64) at runtime.",
+        ephemeralOsSubprocessAndVmJail:
+          "Spawns a separate ephemeral OS subprocess (child_process.spawn -> src/sandboxChildRunner.mjs, childPid !== hostPid) with Node's native Permission Model (--permission/--experimental-permission denying fs.write, child_process, and worker_threads), --disallow-code-generation-from-strings, env: {} (zero host secrets), V8 heap cap (--max-old-space-size=32), locked node:vm with 450 ms CPU / SIGKILL watchdog, and Runtime Honeypot Syscall Traps (process.env, fs, child_process, fetch, http, net) that catch even 100% obfuscated trojans (String.fromCharCode / Base64) at runtime.",
         noArbitraryCodeExecutionOnHost: "0 host eval, 0 host child_process, 0 host shell execution; Solidity compiled in isolated WebAssembly (solc 0.8.38).",
         ephemeralRamOnly: "100% per-request ephemeral memory processing; zero disk retention of user audit inputs (PRIVACY.md).",
         ssrfAndDualProbeAntiCloakingFirewall: "HTTPS-only, pre-connect DNS + IPv4/IPv6 private-IP block (isPrivateIp), 0 redirects, 512 KiB cap, 7s timeout, dual-probe anti-cloaking comparison.",
@@ -1122,7 +1123,7 @@ export function inspectVeritas8183QuickPanorama({
       },
       independentExternalThirdPartyVerificationsOfTrustGate: {
         verifyMcp: {
-          score: "87/100 (Top 12% Global — higher than 88% of all remote MCP servers)",
+          score: "90/100 (Top Global Tier · 100/100 Tool Safety)",
           toolSafety: "100/100",
           endpointSecurity: "97/100",
           url: "https://verifymcp.io/servers/adamgraymon-veritas-8183-agent-notary-witness/own-adam",

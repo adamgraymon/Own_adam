@@ -177,8 +177,8 @@ export const A2A_SUPPORTED_SKILLS = Object.freeze([
   },
   {
     id: "sandbox_proof",
-    name: "Live Isolated Worker+VM Sandbox Detonation Proof",
-    description: "Runs live isolated detonation proofs (obfuscated trojan, CPU bomb, chameleon MCP honeypot).",
+    name: "Live Isolated OS Subprocess & VM Sandbox Detonation Proof",
+    description: "Runs live separate OS subprocess detonation proofs (obfuscated trojan, CPU bomb, chameleon MCP honeypot) with live container introspection.",
     tags: ["sandbox", "isolation", "honeypot"],
   },
 ]);
