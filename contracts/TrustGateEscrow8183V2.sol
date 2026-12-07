@@ -74,6 +74,9 @@ contract TrustGateEscrow8183V2 {
     mapping(bytes32 => Job) public jobs;
     mapping(bytes32 => mapping(address => bool)) public hasEvaluatorVoted;
     mapping(uint8 => PendingRotation) public pendingRotations;
+    mapping(address => bool) public approvedFundingRouters;
+
+    event FundingRouterUpdated(address indexed router, bool approved);
 
     event JobFunded(
         bytes32 indexed jobId,
@@ -102,6 +105,9 @@ contract TrustGateEscrow8183V2 {
     error BelowMinTicket();
     error AboveMaxCap();
     error NotExpiredYet();
+    error JobExpired();
+    error DeliverableNotSubmitted();
+    error UnauthorizedBuyerDelegation();
     error TimelockNotElapsed();
     error NoPendingRotation();
     error TransferFailed();
@@ -146,6 +152,12 @@ contract TrustGateEscrow8183V2 {
         return account == evaluators[0] || account == evaluators[1] || account == evaluators[2];
     }
 
+    function setApprovedFundingRouter(address router, bool approved) external onlyOwner {
+        if (router == address(0)) revert InvalidParameters();
+        approvedFundingRouters[router] = approved;
+        emit FundingRouterUpdated(router, approved);
+    }
+
     function openAndFundJob(
         bytes32 jobId,
         address buyer,
@@ -155,6 +167,7 @@ contract TrustGateEscrow8183V2 {
     ) external nonReentrant {
         if (jobs[jobId].state != JobState.None) revert InvalidState();
         if (buyer == address(0) || provider == address(0) || timeoutSeconds < 60) revert InvalidParameters();
+        if (buyer != msg.sender && !approvedFundingRouters[msg.sender]) revert UnauthorizedBuyerDelegation();
         if (usdcAmount < minOrderUsdc) revert BelowMinTicket();
         if (usdcAmount > maxOrderCapUsdc) revert AboveMaxCap();
 
@@ -211,7 +224,12 @@ contract TrustGateEscrow8183V2 {
     }
 
     /**
-     * @notice Casts an evaluator verdict. Settles immediately once `requiredApprovals` (1 or 2-of-3) is reached.
+     * @notice Casts an evaluator verdict.
+     * @dev Strictly enforces EIP-8183 approval invariants:
+     *      - Approval (`approved == true`) REQUIRES `block.timestamp <= job.expiresAt` (zero race against
+     *        `claimTimeoutRefund`) AND `job.deliverableHash != bytes32(0)` in `Submitted` or `Disputed` state.
+     *      - Rejection (`approved == false`) is permitted from `Funded`, `Submitted`, or `Disputed` to allow
+     *        early buyer refund when a provider fails to deliver.
      */
     function submitVerdict(
         bytes32 jobId,
@@ -224,6 +242,12 @@ contract TrustGateEscrow8183V2 {
             job.state != JobState.Submitted &&
             job.state != JobState.Disputed
         ) revert InvalidState();
+        if (approved) {
+            if (block.timestamp > job.expiresAt) revert JobExpired();
+            if (job.deliverableHash == bytes32(0) || job.state == JobState.Funded) {
+                revert DeliverableNotSubmitted();
+            }
+        }
         if (hasEvaluatorVoted[jobId][msg.sender]) revert AlreadyVoted();
 
         hasEvaluatorVoted[jobId][msg.sender] = true;

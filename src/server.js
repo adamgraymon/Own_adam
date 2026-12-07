@@ -1046,6 +1046,8 @@ export function createLabServer({
             mcpToolsCountReconciliation:
               "25 tools declared in src/mcpServer.js (23 core security, escrow, notary & FinOps tools + 2 public inventory lookup helpers: lookup_item, lookup_supplier) — exact match with M8ven live index.",
             liveReproducibleProofs: {
+              publicCaseStudiesDoc: "https://github.com/adamgraymon/Own_adam/blob/main/CASE_STUDIES.md",
+              liveTsJepaPreDownloadScan: "https://proofmarket-z9dq.onrender.com/scan?url=https://github.com/Sennadir/TS_JEPA",
               osSubprocessSandboxProof: `${baseUrl}/api/sandbox/proof`,
               redTeam90Scorecard: `${baseUrl}/api/benchmark/scorecard`,
               autoRemediation16Scorecard: `${baseUrl}/api/benchmark/remediation`,
@@ -1101,6 +1103,9 @@ export function createLabServer({
                 testFile: "test/escrowV2.test.js",
                 compiledWith: "solc 0.8.38 (CI verified, 0 backdoors)",
                 upgrades: [
+                  "EIP-8183 strict approval guard: forbids approving before deliverableHash is submitted (`Submitted`/`Disputed` only; reverts with `DeliverableNotSubmitted`)",
+                  "Zero expiry race condition: forbids approving after `expiresAt` (`JobExpired`), preserving unconditional buyer refund via `claimTimeoutRefund`",
+                  "Delegated funding protection: requires `buyer == msg.sender` unless caller is an explicitly whitelisted Swap Router (`approvedFundingRouters`)",
                   "2-of-3 Independent Evaluator Quorum for high-ticket orders (>= $50 USDC)",
                   "Buyer Dispute Escalation (`raiseDispute`) automatically escalates any open job to 2-of-3 quorum",
                   "Mandatory 48-hour public timelock on evaluator key rotation (`proposeEvaluatorRotation` / `executeEvaluatorRotation` / `cancelEvaluatorRotation`)",
