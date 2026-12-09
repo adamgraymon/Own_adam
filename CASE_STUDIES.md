@@ -61,3 +61,27 @@
 * **VERITAS Red Team 90 (Sigstore OIDC CI Attested):** `https://own-adam.onrender.com/api/benchmark/scorecard`
 * **Auto-Remediation 16/16 (`5/5` Real `solc 0.8.38` Recompilations, `3/3` Honest Refusals):** `https://own-adam.onrender.com/api/benchmark/remediation`
 * **Next-Gen Escrow Governance Contract (`v2`, EIP-8183 Strict + 2-of-3 Quorum + 48h Timelock):** [`contracts/TrustGateEscrow8183V2.sol`](./contracts/TrustGateEscrow8183V2.sol)
+
+---
+
+## Case Study D — Base Mainnet Live End-to-End `x402`, `ERC-8021` & `ERC-8183` Settlement & Refund Verification (Dec 9, 2026)
+
+> **Explicit Transparency Disclosure:** All Base Mainnet transactions below were executed using **operator self-funded verification wallets** (`Buyer: 0x59986E581D01a1c4bD106D062A8fe9ac41c2EEe4` ↔ `Provider/Evaluator/Treasury: 0x861Ac49F8299C45Cca6bD9F0254080Fd82061Ac4`) strictly to prove live on-chain settlement, `ERC-8021` attribution, atomic anti-replay, and 100% escrow refunds in production. They are **not** claimed as organic third-party customer volume.
+
+### 1. Live `x402` USDC Settlement, `ERC-8021` Builder Attribution & Atomic Anti-Replay
+* **Single-Call `x402` Purchase (`0.05 USDC` · Block `68299138`):** [`0x76d5ac8d75bcd25999a9fab7a04a27f9bcd8a8a44e8db8a216c85b6d50cddaef`](https://basescan.org/tx/0x76d5ac8d75bcd25999a9fab7a04a27f9bcd8a8a44e8db8a216c85b6d50cddaef)
+  * On-chain calldata verified (`97 bytes`): embeds canonical **ERC-8021 Schema ID 0** Base Builder Code **`bc_iwegq84q`** (`...80218021802180218021802180218021`).
+  * Live **anti-replay proof**: re-submitting the exact same `txHash` to `POST /api/x402/fulfill` returned **HTTP `409 TX_ALREADY_CONSUMED`** (Redis atomic `HSETNX`).
+* **5-Call Pass Pack `x402` Purchase (`0.15 USDC` · Block `68300277`):** [`0xd1743dc29eb44e9cdc66b38b85949472a1a9bc663f0917776b305591aa760c62`](https://basescan.org/tx/0xd1743dc29eb44e9cdc66b38b85949472a1a9bc663f0917776b305591aa760c62) — issued `pm_pass_*` key with verified `0`-gas subsequent redemptions + `ERC-8021` `bc_iwegq84q`.
+
+### 2. Live `ERC-8183` Escrow — Full Approved Lifecycle (`Funded` → `Submitted` → `SettledApproved`)
+* **Contract (`TrustGateEscrow8183`, Base Mainnet):** [`0xd4f77bf843b3c359b233aca46d7ff6604cbd0a5e`](https://basescan.org/address/0xD4f77Bf843b3c359B233ACa46d7Ff6604CBD0a5e)
+* **Job ID:** `0x7e9499a504f7c255a6e284c8fdd72ca096cb21833b226a3ddc711acf4cd16f89` (`0.50 USDC` locked)
+* **Step 1 — `openAndFundJob` (Block `68311629`):** [`0x85c4e0630e4f13901e6f7adafc30b116adec364b9ae882c264655eca042a87d7`](https://basescan.org/tx/0x85c4e0630e4f13901e6f7adafc30b116adec364b9ae882c264655eca042a87d7)
+* **Step 2 — `submitDeliverableHash` (Block `68313955`):** [`0xe160c1c29bba3a99c1b2a94f073fc9b93b8865c7f4ccecff8cc375e2a51e5c05`](https://basescan.org/tx/0xe160c1c29bba3a99c1b2a94f073fc9b93b8865c7f4ccecff8cc375e2a51e5c05) (`deliverableHash = 0x6855be63...`)
+* **Step 3 — `submitVerdict(approved=true)` (Block `68313963`):** [`0xd540226009ee9e8b9e663ffa55e68f67c1d80504165a10445d63cd5898a1a26f`](https://basescan.org/tx/0xd540226009ee9e8b9e663ffa55e68f67c1d80504165a10445d63cd5898a1a26f) — settled `0.48 USDC` to provider + `0.02 USDC` fee to treasury; contract balance returned to `0.00 USDC`.
+
+### 3. Live `ERC-8183` Escrow — 100% Buyer Refund Lifecycle (`Funded` → `RefundedRejected`)
+* **Job ID:** `0x6e4910c0deb52bc1684e6b4207b00fdb29ac1e628045d61eff1233bbf7bbb555` (`0.50 USDC` locked)
+* **Step 1 — `openAndFundJob` (Block `68318397`):** [`0x8683dfe606c681b5e0c5da18110cafd5b31a03f10acbf28e02f7215a30851075`](https://basescan.org/tx/0x8683dfe606c681b5e0c5da18110cafd5b31a03f10acbf28e02f7215a30851075)
+* **Step 2 — `submitVerdict(approved=false)` (Block `68319095`):** [`0x73c32e6479d61e44606d986edf06b8f64668c4c251499ae8fee33a287be3a44b`](https://basescan.org/tx/0x73c32e6479d61e44606d986edf06b8f64668c4c251499ae8fee33a287be3a44b) — returned **100% (`0.50 USDC`, `0.00` fee)** directly to buyer `0x5998...EEe4`; contract balance returned to `0.00 USDC`.
