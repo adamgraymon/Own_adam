@@ -1,9 +1,9 @@
-name: Render M2M Node Keep-Alive 24/7
+name: Render M2M Node Keep-Alive (Manual Only)
 
 on:
-  schedule:
-    # Despierta el contenedor de Render cada 12 minutos para mantener latencia <35ms 24/7
-    - cron: "*/12 * * * *"
+  # Cron desactivado para conservar horas gratuitas de Render Free (750h/mes) ahora que ProofMarket está en Starter
+  # schedule:
+  #   - cron: "*/12 * * * *"
   workflow_dispatch:
 
 jobs:
